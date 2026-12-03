@@ -73,6 +73,7 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 | 18 | `cfg_napalm_huawei_vrp` | GitHub [napalm-automation-community/napalm-huawei-vrp](https://github.com/napalm-automation-community/napalm-huawei-vrp) | Cấu hình Huawei VRP5 mẫu (`display current-configuration`) | < 0,1 MB | Apache-2.0 | Nội dung TP (B2) |
 | 19 | `cfg_ensp_lab` | GitHub [dashen491/ensp-lab](https://github.com/dashen491/ensp-lab) | 18 file `.cfg` lab Huawei eNSP | < 0,1 MB | MIT | Nội dung TP (B2) |
 | 20 | `cfg_containerlab` | GitHub [srl-labs/containerlab](https://github.com/srl-labs/containerlab) (`lab-examples`) | ~35 file cấu hình lab (Nokia SR Linux/SR OS, FRR, Arista, XRd…) | < 0,1 MB | BSD-3-Clause | Nội dung TP (B2) |
+| 21 | `swe_agent_trajectories` | HF [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) | 80.036 trajectory agent sửa lỗi GitHub; tải 2/12 file (13.394 trajectory, trung vị ~41 KB/trajectory) | 184 MB | CC BY 4.0 | "Vỏ" payload dài (B3, cờ `--vo-dai`); tải bằng `--chi mo_rong` |
 
 **Tổng dữ liệu:** khoảng **340 MB**. Cộng thêm **6 model** (khoảng 1,6 GB, chỉ `.safetensors`):
 
@@ -91,8 +92,7 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 |---|---|---|
 | SecretBench ([GitHub setu1421/SecretBench](https://github.com/setu1421/SecretBench)) | 97.479 ứng viên regex, 15.084 TP, nhãn tay | Dữ liệu nằm trên Google BigQuery, cần tài khoản Google Cloud |
 | Samsung CredData ([GitHub Samsung/CredData](https://github.com/Samsung/CredData)) | 73.842 dòng có nhãn | Phải chạy script tải ~300 repo (nhiều giờ) |
-| misc-merged-claude-code-traces-v1 (HF `nlile/...`) | 32.133 request | License chưa ghi rõ, 1,2 GB |
-| SWE-agent trajectories (HF `nebius/SWE-agent-trajectories`) | 80.036 trajectory agent | 1,1 GB, chỉ cần khi muốn thêm "vỏ" payload |
+| misc-merged-claude-code-traces-v1 (HF `nlile/...`) | 32.133 request | License chưa ghi rõ (kiểm tra lại ngày 03/12/2026: thẻ dataset vẫn không có trường license), 1,2 GB → **bỏ qua (B5)** |
 | Microsoft GUIDE (Kaggle) | ~1 triệu incident SOC có nhãn TP/BP/FP | Dạng bảng, không có văn bản; chỉ để trích dẫn |
 
 ### 2.3 Từ nguồn thô đến dữ liệu huấn luyện
@@ -303,6 +303,7 @@ python chay_tat_ca.py           # chạy chuẩn
 | `--ten` | trống | Tên thí nghiệm, thêm vào tên thư mục benchmark và giai đoạn 2 (ví dụ `--ten b1` → `pub_v2_n12000_b1`, `runs/gd2_…_v2_n12000_b1`) |
 | `--fp-y-dinh`, `--fp-cfg-ngan` | 0 (tắt) | (B1) Tỉ lệ 2 loại FP khó mới trong các FP, ví dụ `0.2` |
 | `--cfg-da-hang` | tắt | (B2) Thêm cấu hình đa hãng công khai (nguồn 15–20) |
+| `--vo-dai` | tắt | (B3) Vỏ SWE-agent (nguồn 21) và payload `llm_api` dài 20–400 KB. Cần tải trước: `python -I -X utf8 scripts/tai_ve.py --chi mo_rong` |
 
 Đầu ra: `data/processed/pub_v2_n3000/`, `runs/gd1_<backbone>/`, `runs/gd2_<backbone>_v2_n3000/danh_gia/BANG_KET_QUA.md`. Thư mục checkpoint có tên backbone, nên đổi backbone sẽ không dùng nhầm checkpoint cũ.
 
@@ -396,6 +397,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - Sửa lỗi chạy thử: transformers 5.25 tự tải "hub kernel" từ Hugging Face mỗi lần gọi `model.train()`, và bị lỗi HTTP 429 khi chạy hai thí nghiệm song song. Đã tắt (`USE_HUB_KERNELS=NO`). Không có mã kernel nào đã được tải về; tắt xong, giai đoạn 2 nhanh gấp đôi (0,2 giây/bước) với cùng giá trị loss.
 - **B1:** thêm 2 loại FP khó từ tài liệu thật, sau cờ `--fp-y-dinh`, `--fp-cfg-ngan`: ý định→cấu hình (telecom) và đoạn cấu hình công khai ngắn không có bí mật. B2 (TF-IDF) giảm từ PR-AUC 0,998 xuống 0,980 (mục 10.1). `chay_tat_ca.py` có thêm `--ten` để mỗi thí nghiệm dùng thư mục benchmark/run riêng.
 - **B2:** thêm 6 nguồn cấu hình đa hãng công khai (Apache-2.0/MIT/BSD-3), sau cờ `--cfg-da-hang`. Số file cấu hình có khớp luật tăng từ 1.597 lên 1.849 (+16%), có thống kê theo hãng (`thong_ke_hang.json`). Huawei thật tăng từ 0 lên 22 file. Fortinet/MikroTik có file nhưng bộ luật không bắt được.
+- **B3:** thêm "vỏ" từ SWE-agent-trajectories (CC BY 4.0) và payload `llm_api` dài 20–400 KB (ghép nhiều lượt/nhiều session), sau cờ `--vo-dai`. Độ dài payload trung vị tăng từ 1.371 lên 4.299 ký tự (riêng `llm_api`: 5,3 KB → 93 KB). DL không sót TP nào trên test B3 và cả trên test mốc A1 (mục 10.1).
 
 ---
 
@@ -473,6 +475,32 @@ Kết quả (12.000 incident, `runs/gd2_ettin-encoder-32m_v2_n12000_b2`). Benchm
 
 - **Tiêu chí "xong":** số file có khớp luật tăng 16% (1.597 → 1.849), đã có thống kê theo hãng. Nguồn Huawei công khai có license rõ ràng vẫn rất ít: chỉ 22 file. Tìm trên GitHub, phần lớn repo lab Huawei (eNSP) không ghi license.
 - Đánh giá chéo trên val/test của mốc A1: PR-AUC 0,989, sót 1 TP, giảm 54,6% FP.
+
+#### B3. "Vỏ" payload dài và đa dạng (`--vo-dai`)
+
+- Nguồn: `nebius/SWE-agent-trajectories` (CC BY 4.0). Lấy 2/12 file parquet (184 MB, 13.394 trajectory), nạp 3.000 trajectory. Script `tai_ve.py` để nguồn này ở nhóm `--chi mo_rong`, không tải mặc định.
+- Bộ chuyển `load_swe_sessions()` đưa trajectory về định dạng Messages API, giữ nguyên system prompt dài của SWE-agent.
+- Với cờ `--vo-dai`, payload `llm_api` mang lịch sử hội thoại dài 20–400 KB (log-đều): nếu một session chưa đủ dài thì **ghép thêm lượt** từ session khác cùng split, giống trợ lý AI gửi lại toàn bộ lịch sử ở mỗi lượt.
+
+| Độ dài payload (ký tự, trước khi cắt để lưu) | Mốc (A1) | B3 |
+|---|---|---|
+| Trung vị, toàn benchmark | 1.371 | **4.299** (×3,1) |
+| p90, toàn benchmark | 10.618 | 189.118 |
+| Lớn nhất | 40.664 | 404.195 |
+| Trung vị, carrier `llm_api` | 5.329 | **93.073** (×17) |
+
+Kết quả (12.000 incident, `runs/gd2_ettin-encoder-32m_v2_n12000_b3`). Benchmark B3: train 8.451 (TP 1.520) / val 1.607 (TP 280) / test 1.942 (TP 307).
+
+| Phương pháp | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| B1 vector luật | 0,930 | 0 | 17,4 |
+| B2 TF-IDF | 0,999 | 0 | 97,1 |
+| DL HybridMIL | 0,997 | **0** | 68,4 |
+
+- **Tiêu chí "xong" đạt:** độ dài payload trung vị tăng 3,1 lần (riêng `llm_api` 17 lần).
+- Cả B2 và DL đều không sót TP trên test B3, nhưng DL giảm FP kém B2 nhiều (68,4% so với 97,1%).
+- Đánh giá chéo trên val/test của mốc A1: PR-AUC 0,994 (A1: 0,987), **0 TP sót**, giảm 75,3% FP. Học trên vỏ dài giúp DL không sót TP trên test mốc, nhưng mức giảm FP thấp hơn A1 (92,5%, khi A1 sót 1 TP).
+- Hạn chế: chỉ carrier `llm_api` dài ra; web/chat/gateway vẫn ngắn. Benchmark lưu 12.000 ký tự đầu của payload, nhưng vector luật và cửa sổ đã tính trên toàn văn.
 
 ### 10.2 Bài học
 

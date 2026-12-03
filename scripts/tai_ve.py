@@ -43,6 +43,12 @@ HF_DATASETS = [
     ("claude_code_traces_fable5","AlinCiocan/fable-5-claude-code-traces",         ["*.jsonl", "*.md"],                            "CC BY 4.0"),
 ]
 
+# (B3) nguồn mở rộng, KHÔNG tải mặc định (lớn): chỉ tải khi chạy --chi mo_rong hoặc --ten <tên>
+HF_DATASETS_MO_RONG = [
+    # nebius/SWE-agent-trajectories: 80.036 trajectory (12 file parquet, ~1,1 GB); lấy 2 file đầu (~13 nghìn trajectory) là đủ làm "vỏ"
+    ("swe_agent_trajectories",   "nebius/SWE-agent-trajectories",                 ["data/train-0000[01]-of-00012.parquet", "README.md"], "CC BY 4.0"),
+]
+
 # Ghi chú: ettin/mmBERT chỉ có pytorch_model.bin (pickle) ở nhánh main -> lấy bản .safetensors
 # do bot chính thức SFconvertbot của Hugging Face chuyển đổi (PR mới nhất), tránh nạp pickle.
 HF_REVISION = {"ettin-encoder-32m": "refs/pr/4", "mmBERT-small": "refs/pr/12",
@@ -195,7 +201,8 @@ def tai_zenodo(rec, dest):
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--chi", choices=["datasets", "models"], default=None)
+    ap.add_argument("--chi", choices=["datasets", "models", "mo_rong"], default=None,
+                    help="mo_rong = các nguồn mở rộng lớn (B3), không nằm trong lần tải mặc định")
     ap.add_argument("--ten", default=None, help="chỉ tải một mục theo tên")
     a = ap.parse_args()
     RAW.mkdir(parents=True, exist_ok=True)
@@ -217,6 +224,10 @@ def main():
         for ten, rec, lic in ZENODO:
             jobs.append((ten, RAW / ten, f"https://doi.org/10.5281/zenodo.{rec}", lic,
                          lambda d, rec=rec: tai_zenodo(rec, d)))
+    if a.chi == "mo_rong" or a.ten:
+        for ten, rid, allow, lic in HF_DATASETS_MO_RONG:
+            jobs.append((ten, RAW / ten, f"https://huggingface.co/datasets/{rid}", lic,
+                         lambda d, rid=rid, allow=allow: tai_hf(rid, d, allow, "dataset")))
     if a.chi in (None, "models"):
         for ten, rid, lic in HF_MODELS:
             jobs.append((ten, MODELS / ten, f"https://huggingface.co/{rid}", lic,

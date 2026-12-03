@@ -173,6 +173,39 @@ def _blocks(content):
     return out
 
 
+def load_swe_sessions(max_sessions=3000):
+    """(B3, cờ --vo-dai) nebius/SWE-agent-trajectories (CC BY 4.0) -> session theo định dạng Messages API.
+    Mỗi trajectory: system_prompt + các lượt user (issue, kết quả lệnh) / ai (suy nghĩ + lệnh). Trung vị ~41 KB."""
+    ps = sorted(glob.glob(str(RAW / "swe_agent_trajectories" / "data" / "*.parquet")))
+    if not ps:
+        return []
+    import pandas as pd
+    sess = []
+    for p in ps:
+        d = pd.read_parquet(p, columns=["instance_id", "model_name", "trajectory"])
+        for i, r in enumerate(d.itertuples(index=False)):
+            msgs, system = [], ""
+            for x in r.trajectory:
+                role, text = x.get("role"), str(x.get("text") or "")
+                if role == "system":
+                    system = str(x.get("system_prompt") or text)
+                    continue
+                role = {"ai": "assistant", "user": "user"}.get(role)
+                if not role or not text:
+                    continue
+                bl = [{"type": "text", "text": text}]
+                if msgs and msgs[-1]["role"] == role:
+                    msgs[-1]["content"] += bl
+                else:
+                    msgs.append({"role": role, "content": bl})
+            if len(msgs) >= 2 and msgs[0]["role"] == "user":
+                key = f"swe:{r.instance_id}:{Path(p).stem[-14:-9]}{i}"
+                sess.append({"key": key, "messages": msgs, "system": system[:30000], "split": split_of("sess:" + key)})
+            if len(sess) >= max_sessions:
+                return sess
+    return sess
+
+
 def load_sessions(max_sessions=2000):
     """Session Claude Code công khai -> list message theo đúng định dạng Messages API."""
     sess = []
@@ -302,11 +335,37 @@ def cfg_ngan_khong_bi_mat(rng, cfg, rules_base):
 
 
 # ------------------------------------------------------------------ carrier
-def llm_api_payload(rng, sess, inject, mode):
-    msgs = json.loads(json.dumps(sess["messages"][: rng.randint(2, 14)]))
-    budget = rng.randint(4000, 40000)
-    while len(json.dumps(msgs, ensure_ascii=False)) > budget and len(msgs) > 2:
-        msgs.pop()
+def _msgs_dai(rng, sess, pool, kb_min, kb_max):
+    """(B3) Lịch sử hội thoại DÀI: ngân sách log-đều trong [kb_min, kb_max] KB; nếu một session chưa đủ thì GHÉP thêm
+    lượt từ session khác cùng split (giống request của trợ lý AI gửi lại toàn bộ lịch sử mỗi lượt)."""
+    import math
+    budget = int(1000 * math.exp(rng.uniform(math.log(kb_min), math.log(kb_max))))
+    msgs, size = [], 0
+    src, lan = sess, 0
+    while size < budget and lan < 12:
+        for m in src["messages"]:
+            m = json.loads(json.dumps(m))
+            sz = len(json.dumps(m, ensure_ascii=False))
+            if msgs and size + sz > budget and len(msgs) >= 2:
+                size = budget
+                break
+            if msgs and msgs[-1]["role"] == m["role"]:
+                msgs[-1]["content"] += m["content"]
+            else:
+                msgs.append(m)
+            size += sz
+        src, lan = rng.choice(pool), lan + 1
+    return msgs
+
+
+def llm_api_payload(rng, sess, inject, mode, vo_dai=None):
+    if vo_dai is not None:   # (B3) payload dài hàng chục–hàng trăm KB
+        msgs = _msgs_dai(rng, sess, vo_dai["pool"], vo_dai["kb_min"], vo_dai["kb_max"])
+    else:
+        msgs = json.loads(json.dumps(sess["messages"][: rng.randint(2, 14)]))
+        budget = rng.randint(4000, 40000)
+        while len(json.dumps(msgs, ensure_ascii=False)) > budget and len(msgs) > 2:
+            msgs.pop()
     if rng.random() < 0.75:
         msgs[0]["content"].insert(0, {"type": "text", "text": REMINDER})
     if inject is not None:
@@ -333,9 +392,10 @@ def llm_api_payload(rng, sess, inject, mode):
             msgs += new[1:]
         else:
             msgs += new
+    system = (sess.get("system") or "You are a helpful coding assistant.") if vo_dai is not None else "You are a helpful coding assistant."
     body = {"model": rng.choice(["model-large", "model-medium", "model-small"]),
             "max_tokens": rng.choice([8192, 32000]), "messages": msgs,
-            "system": [{"type": "text", "text": "You are a helpful coding assistant."}],
+            "system": [{"type": "text", "text": system}],
             "tools": [{"name": "Read"}, {"name": "Bash"}, {"name": "Edit"}], "stream": True}
     return "--- request body ---\n" + json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
@@ -413,6 +473,11 @@ def main():
                          "không bí mật (FP theo nhãn v2), với tỉ lệ này trong các FP; 0 = tắt")
     ap.add_argument("--cfg-da-hang", action="store_true",
                     help="(B2) thêm cấu hình đa hãng công khai (netutils, hier_config, napalm, napalm-huawei-vrp, ensp-lab, containerlab)")
+    ap.add_argument("--vo-dai", action="store_true",
+                    help="(B3) thêm 'vỏ' từ SWE-agent-trajectories và cho payload llm_api dài (ghép nhiều lượt/nhiều session)")
+    ap.add_argument("--vo-dai-kb", type=float, nargs=2, default=[20, 400], metavar=("MIN", "MAX"),
+                    help="(B3) khoảng độ dài lịch sử hội thoại của payload llm_api, tính bằng KB (log-đều)")
+    ap.add_argument("--swe-max", type=int, default=3000, help="(B3) số trajectory SWE-agent tối đa nạp vào")
     a = ap.parse_args()
     rng = random.Random(a.seed)
     rules = C.load_rules()
@@ -421,6 +486,13 @@ def main():
     configs = load_configs(da_hang=a.cfg_da_hang)
     cli_rows = load_cli_rows()
     sessions = load_sessions()
+    if a.vo_dai:
+        swe = load_swe_sessions(a.swe_max)
+        if not swe:
+            sys.exit("[!] --vo-dai cần data/raw/swe_agent_trajectories (python -I -X utf8 scripts/tai_ve.py --ten swe_agent_trajectories).")
+        print(f"[i] B3: thêm {len(swe)} trajectory SWE-agent làm vỏ; payload llm_api dài {a.vo_dai_kb[0]:g}–{a.vo_dai_kb[1]:g} KB")
+        sessions += swe
+    print(f"[i] cấu hình công khai: {len(configs)} file | lệnh CLI có từ khoá nhạy cảm: {len(cli_rows)} | session Claude Code: {len(sessions)}")
     neg_gens = S.NEGATIVE_GENS
     tele_pools = {}
     if a.fp_y_dinh > 0:
@@ -512,7 +584,8 @@ def main():
         sess = rng.choice(pools[split]["sess"])
         if carrier == "llm_api":
             mode = rng.choice(["user_paste", "user_paste", "tool_read", "bash_cat"])
-            text = llm_api_payload(rng, sess, inj, mode)
+            vd = {"pool": pools[split]["sess"], "kb_min": a.vo_dai_kb[0], "kb_max": a.vo_dai_kb[1]} if a.vo_dai else None
+            text = llm_api_payload(rng, sess, inj, mode, vd)
             meta["mode"] = mode
         elif carrier == "llm_gateway":
             text = llm_gateway_payload(rng, sess, inj)
@@ -573,6 +646,18 @@ def main():
     tk = dict(sorted(tk.items(), key=lambda kv: -kv[1]["file_khop_luat"]))
     (od / "thong_ke_hang.json").write_text(json.dumps(tk, ensure_ascii=False, indent=2), encoding="utf-8")
     print("[i] file cấu hình có khớp luật theo hãng:", {h: v["file_khop_luat"] for h, v in tk.items()})
+    # độ dài payload (ký tự, trước khi cắt để lưu) — file riêng
+    import statistics
+    def tk_dai(v):
+        v = sorted(v)
+        return {"n": len(v), "trung_vi": statistics.median(v), "p90": v[int(0.9 * (len(v) - 1))], "max": v[-1]} if v else {}
+    allr = [r for rows in out.values() for r in rows]
+    dd = {"tat_ca": tk_dai([r["text_len"] for r in allr])}
+    for car in HOSTS:
+        dd[car] = tk_dai([r["text_len"] for r in allr if r["meta"]["carrier"] == car])
+    (od / "thong_ke_do_dai.json").write_text(json.dumps(dd, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("[i] độ dài payload (ký tự): trung vị", dd["tat_ca"].get("trung_vi"), "| p90", dd["tat_ca"].get("p90"),
+          "| llm_api trung vị", dd["llm_api"].get("trung_vi"))
     print(json.dumps({k: stats_out[k] for k in ("so_luong", "tp")}, ensure_ascii=False))
     print(f"[i] Ghi vào {od}")
 
