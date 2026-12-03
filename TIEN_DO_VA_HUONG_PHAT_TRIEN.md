@@ -65,7 +65,7 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 | 10 | `multivendor_cli` | HF [gesh75/multivendor-cli-commands](https://huggingface.co/datasets/gesh75/multivendor-cli-commands) | **70.006 lệnh CLI** của 17 hãng; 2.852 lệnh có từ khóa nhạy cảm (password/secret/community/key…) kèm placeholder | 0,9 MB | MIT | Nội dung FP "tài liệu lệnh mẫu" |
 | 11 | `um_dlp_benchmark` | HF [alibustami/UM-DLP-Public-Benchmarking-Dataset](https://huggingface.co/datasets/alibustami/UM-DLP-Public-Benchmarking-Dataset) | 1.343 bản ghi DLP (tài chính/PCI/PII), phân loại kiểu "từ khóa sai" / "ngữ cảnh đúng" | 0,5 MB | CC BY 4.0 | Tham khảo cách thiết kế hard negative |
 | 12 | `synthetic_sensitive_code` | HF [nisaefendioglu/synthetic-sensitive-data-in-source-code-n300](https://huggingface.co/datasets/nisaefendioglu/synthetic-sensitive-data-in-source-code-n300) | 300 đoạn code/config có secret + bộ hard negative | 0,9 MB | MIT | Kiểm thử nhanh |
-| 13 | `telecom_intent_config` | HF [nraptisss/telecom-intent-config-sft-10k](https://huggingface.co/datasets/nraptisss/telecom-intent-config-sft-10k) | 10.000 cặp ý định → cấu hình mạng (JSON) | 15 MB | Apache-2.0 | Đã tải, **chưa dùng** (dự kiến cho DAPT/FP khó) |
+| 13 | `telecom_intent_config` | HF [nraptisss/telecom-intent-config-sft-10k](https://huggingface.co/datasets/nraptisss/telecom-intent-config-sft-10k) | 10.000 cặp ý định → cấu hình mạng (JSON) | 15 MB | Apache-2.0 | Nội dung FP khó `y_dinh_cau_hinh` và khung ticket cho TP (B1, cờ `--fp-y-dinh`) |
 | 14 | `zenodo_esem2025_secretbench_llm` | Zenodo [10.5281/zenodo.15273217](https://doi.org/10.5281/zenodo.15273217) | Mã nguồn fine-tune LLM trên SecretBench (bài ESEM 2025) | 4,8 MB | CC BY 4.0 | Tham khảo |
 
 **Tổng dữ liệu:** khoảng **340 MB**. Cộng thêm **6 model** (khoảng 1,6 GB, chỉ `.safetensors`):
@@ -294,6 +294,8 @@ python chay_tat_ca.py           # chạy chuẩn
 | `--day-du` | tắt | **Chế độ đầy đủ cho máy nhiều dung lượng:** dùng toàn bộ Issue Reports, 150k mẫu Prowl, benchmark 12.000, giai đoạn 1 chạy 2.000 bước |
 | `--so-sanh-backbone` | tắt | Lặp qua 5 backbone (ettin-32m, mmBERT-small, ettin-150m, SecureBERT 2.0, mmBERT-base) rồi in kết quả từng cái (RQ4). Trên CPU rất lâu; nên dùng GPU |
 | `--bo-qua-tai` | tắt | Bỏ bước tải khi đã có dữ liệu |
+| `--ten` | trống | Tên thí nghiệm, thêm vào tên thư mục benchmark và giai đoạn 2 (ví dụ `--ten b1` → `pub_v2_n12000_b1`, `runs/gd2_…_v2_n12000_b1`) |
+| `--fp-y-dinh`, `--fp-cfg-ngan` | 0 (tắt) | (B1) Tỉ lệ 2 loại FP khó mới trong các FP, ví dụ `0.2` |
 
 Đầu ra: `data/processed/pub_v2_n3000/`, `runs/gd1_<backbone>/`, `runs/gd2_<backbone>_v2_n3000/danh_gia/BANG_KET_QUA.md`. Thư mục checkpoint có tên backbone, nên đổi backbone sẽ không dùng nhầm checkpoint cũ.
 
@@ -384,6 +386,8 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - Cài `.venv` với torch 2.14.1+cu130 (GPU RTX 5060 Ti). `chay_tat_ca.py --nhanh` chạy hết 6 bước, tải 4,37 GB dữ liệu và model công khai (23/23 nguồn OK).
 - Sửa lỗi chạy thử: API GitHub hết lượt (HTTP 403) làm hỏng bước tải batfish; nay tự chuyển sang `git sparse clone` (1.743 file, giống bản dùng API).
 - **A1:** chạy `--day-du` lần đầu, không lỗi, mất 23,5 phút trên GPU. Kết quả ở mục 10.1: DL đạt PR-AUC 0,987 và giảm 92,5% FP nhưng sót 1 TP (nhãn của TP này đáng ngờ, xem C5).
+- Sửa lỗi chạy thử: transformers 5.25 tự tải "hub kernel" từ Hugging Face mỗi lần gọi `model.train()`, và bị lỗi HTTP 429 khi chạy hai thí nghiệm song song. Đã tắt (`USE_HUB_KERNELS=NO`). Không có mã kernel nào đã được tải về; tắt xong, giai đoạn 2 nhanh gấp đôi (0,2 giây/bước) với cùng giá trị loss.
+- **B1:** thêm 2 loại FP khó từ tài liệu thật, sau cờ `--fp-y-dinh`, `--fp-cfg-ngan`: ý định→cấu hình (telecom) và đoạn cấu hình công khai ngắn không có bí mật. B2 (TF-IDF) giảm từ PR-AUC 0,998 xuống 0,980 (mục 10.1). `chay_tat_ca.py` có thêm `--ten` để mỗi thí nghiệm dùng thư mục benchmark/run riêng.
 
 ---
 
@@ -413,6 +417,29 @@ Ngưỡng của mỗi phương pháp = ngưỡng cao nhất giữ 100% TP trên 
 - TP bị DL sót (`pub-001089`, điểm 0,018) là một file test parser của batfish: cấu hình Juniper dạng `set groups … interfaces <*>`, không có mật khẩu, IP là `1.1.1.1`. Nó được gán TP chỉ vì dài ≥10 dòng (quy tắc nhãn v2). Đoạn này được dán kèm mã nguồn nhiễu, nên cửa sổ duy nhất model thấy là đoạn mã nhiễu. Đây đúng là trường hợp ở bài học 3: cần xem lại nhãn ở mục C5 trước khi chốt ngưỡng.
 - B1 (chỉ nhìn vector luật) gần như không giảm được FP khi bắt buộc giữ 100% TP, đúng như thiết kế benchmark: cùng một luật khớp ở cả TP lẫn FP.
 - Trên val, PR-AUC dao động 0,986–0,997 giữa các lần đánh giá, nhưng mức giảm FP @recall 100% dao động mạnh (5–91%), vì ngưỡng do 1–2 TP điểm thấp nhất quyết định.
+
+#### B1. FP khó từ tài liệu thật (`--fp-y-dinh 0.2 --fp-cfg-ngan 0.2`)
+
+Hai loại FP mới, mỗi loại chiếm 20% số FP:
+- `y_dinh_cau_hinh`: ticket/hội thoại "ý định mạng → cấu hình" lấy từ `telecom_intent_config` (ý định + JSON cấu hình 5G), kèm bản nháp cấu hình thiết bị ngắn (≤ 8 dòng). Bản nháp chỉ có dòng định danh (hostname/sysname/set version…) và tham số slice/QoS; không có mật khẩu, khoá, community hay IP nội bộ (IP lấy dải tài liệu RFC 5737).
+- `cfg_ngan_khong_bi_mat`: đoạn 3–9 dòng cắt từ **cấu hình công khai thật** quanh một dòng định danh, không khớp luật nào khác. Theo quy tắc nhãn v2, đây là FP.
+- Để từ vựng 5G/ticket không thành "lối tắt" gán nhãn, 20% TP cũng được bọc trong cùng khung ticket ("cấu hình đang chạy trước khi áp dụng").
+- Mỗi mẫu telecom và mỗi file cấu hình chỉ thuộc một split.
+
+Thử nhanh trên benchmark 3.000 incident: nếu chỉ thêm loại telecom, B2 (TF-IDF) vẫn đạt PR-AUC 1,000, vì từ vựng 5G chỉ xuất hiện ở FP. Phải thêm khung ticket cho TP và loại `cfg_ngan_khong_bi_mat` thì B2 mới giảm rõ.
+
+Kết quả đầy đủ (12.000 incident, cùng seed và cùng checkpoint giai đoạn 1 với A1; `runs/gd2_ettin-encoder-32m_v2_n12000_b1`). Benchmark B1: train 8.549 (TP 1.470) / val 1.773 (TP 225) / test 1.678 (TP 266).
+
+| Phương pháp | A1: PR-AUC | A1: TP sót | A1: giảm FP | B1: PR-AUC | B1: TP sót | B1: giảm FP |
+|---|---|---|---|---|---|---|
+| B1 vector luật | 0,957 | 0 | 1,5% | 0,833 | 1 | 24,3% |
+| B2 TF-IDF | 0,998 | 1 | 92,7% | **0,980** | 3 | 82,5% |
+| DL HybridMIL | 0,987 | 1 | 92,5% | 0,984 | 3 | 79,9% |
+
+- **Tiêu chí "xong" đạt:** B2 không còn ~1,0 (0,998 → 0,980), giảm FP @recall 100% của B2 tụt 10 điểm.
+- Trên benchmark B1, DL nhỉnh hơn B2 về PR-AUC (0,984 so với 0,980), nhưng cả hai vẫn sót 3 TP trên test.
+- Cả 3 TP bị DL sót đều là file test parser của batfish có nhãn đáng ngờ, ví dụ `set snmp community COMMUNITY` (giá trị chỉ là chữ mẫu) hay `snmp-server community public`. Xem C5.
+- Đánh giá chéo: model học trên B1, chấm trên val/test của **mốc A1**, cho PR-AUC 0,992 (A1: 0,987) và **0 TP sót**, nhưng chỉ giảm 17,4% FP, vì ngưỡng chọn trên val A1 bị TP điểm thấp nhất kéo xuống (`danh_gia_tren_moc/`).
 
 ### 10.2 Bài học
 

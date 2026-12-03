@@ -105,6 +105,9 @@ def main():
                     help="dùng hết dữ liệu có nhãn (Issue Reports đầy đủ, 150k Prowl), benchmark 12.000, 2.000 bước giai đoạn 1")
     ap.add_argument("--so-sanh-backbone", action="store_true", help=f"lặp qua {len(BACKBONES)} backbone: {', '.join(BACKBONES)}")
     ap.add_argument("--bo-qua-tai", action="store_true", help="bỏ qua bước tải dữ liệu/model")
+    ap.add_argument("--ten", default="", help="tên thí nghiệm, thêm vào tên benchmark và thư mục giai đoạn 2 (ví dụ b1)")
+    ap.add_argument("--fp-y-dinh", type=float, default=0.0, help="(B1) tỉ lệ FP ý định->cấu hình từ telecom_intent_config")
+    ap.add_argument("--fp-cfg-ngan", type=float, default=0.0, help="(B1) tỉ lệ FP đoạn cấu hình công khai ngắn không bí mật")
     a = ap.parse_args()
     kiem_tra_thu_vien()
 
@@ -120,7 +123,7 @@ def main():
         a.buoc_gd1, a.cau_hinh = 300, ""
         n_issue, n_prowl, ten_aux = 20000, 20000, "aux_gd1"
     encoders = [str(ROOT / "models" / b) for b in BACKBONES] if a.so_sanh_backbone else [a.encoder]
-    hau_to = f"{a.nhan}_n{a.n}" + ("_thu" if a.nhanh else "")
+    hau_to = f"{a.nhan}_n{a.n}" + ("_thu" if a.nhanh else "") + (f"_{a.ten}" if a.ten else "")
     d_aux = ROOT / "data" / "processed" / ten_aux
     d_pub = ROOT / "data" / "processed" / f"pub_{hau_to}"
 
@@ -146,6 +149,10 @@ def main():
         args = [ROOT / "code" / "build_public_bench.py", "--n", a.n, "--out", d_pub]
         if a.nhan == "v2":
             args.append("--nhan-v2")
+        if a.fp_y_dinh > 0:
+            args += ["--fp-y-dinh", a.fp_y_dinh]
+        if a.fp_cfg_ngan > 0:
+            args += ["--fp-cfg-ngan", a.fp_cfg_ngan]
         chay(f"3/6 Dựng benchmark {a.n} incident (nhãn {a.nhan})", args, isolated=True)
 
     # 4–6. Huấn luyện + đánh giá cho từng backbone

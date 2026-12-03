@@ -325,6 +325,90 @@ def template_jinja(rng):
 NEGATIVE_GENS = [("tai_lieu_lenh", tai_lieu_lenh, 0.34), ("ma_nguon_regex", ma_nguon_regex, 0.15),
                  ("sql_seed", sql_seed, 0.10), ("nhieu_web", nhieu_web, 0.24), ("template_jinja", template_jinja, 0.17)]
 
+
+# ---------------------------------------------------------------- FP từ tài liệu ý định → cấu hình (B1, cờ --fp-y-dinh)
+def _slug(s, n=24):
+    out = "".join(ch.lower() if ch.isalnum() else "-" for ch in str(s)).strip("-")
+    while "--" in out:
+        out = out.replace("--", "-")
+    return out[:n].strip("-") or "site"
+
+
+def _dong_thiet_bi(rng, ten, y):
+    """Bản nháp cấu hình thiết bị NGẮN (<= 8 dòng cấu hình) suy ra từ ý định: chỉ có dòng định danh (G01–G07) và
+    tham số slice/QoS; KHÔNG có mật khẩu, khoá, community hay IP nội bộ (IP chỉ lấy dải tài liệu RFC 5737)."""
+    sst, sd, st = y.get("sst") or 1, y.get("sd") or "000001", y.get("slice_type") or "eMBB"
+    lat = y.get("latency_ms")
+    kieu = rng.choice(["ios", "vrp", "junos"])
+    vlan = rng.randint(100, 3999)
+    if kieu == "ios":
+        L = []
+        if rng.random() < 0.35:
+            L += ["Building configuration...", "", f"Current configuration : {rng.randint(800, 4000)} bytes", "!"]
+        L += [f"hostname {ten}", "!", f"interface {rng.choice(['TenGigabitEthernet0/0/1', 'HundredGigE0/0/0/1'])}.{vlan}",
+              f" description slice {st} sst {sst} sd {sd}", f" encapsulation dot1Q {vlan}"]
+        if rng.random() < 0.4:
+            L.append(f" ip address {ip_tai_lieu(rng)} 255.255.255.0")
+        L += [f" service-policy output QOS-{st}", "!"]
+        if rng.random() < 0.4:
+            L += [f"router bgp {rng.randint(64512, 65534)}", f" neighbor {ip_tai_lieu(rng)} remote-as {rng.randint(64512, 65534)}", "!"]
+    elif kieu == "vrp":
+        L = ["#", f" sysname {ten}", "#", f"vlan {vlan}", f" description slice-{st}", "#",
+             f"interface {rng.choice(['GigabitEthernet0/0/1', '25GE1/0/1'])}.{vlan}",
+             f" description slice-{st}-sst{sst}-sd{sd}"]
+        if rng.random() < 0.4:
+            L.append(f" ip address {ip_tai_lieu(rng)} 255.255.255.0")
+        L += [f" qos-profile {st.lower()}-profile", "#"]
+    else:
+        L = [f"set version {rng.choice(['21.4R3', '22.4R1', '23.2R1'])}", f"set system host-name {ten}",
+             f"set interfaces et-0/0/{rng.randint(0, 7)} unit {vlan} vlan-id {vlan}",
+             f"set interfaces et-0/0/{rng.randint(0, 7)} description \"slice {st} sst {sst} sd {sd}\""]
+        if lat is not None and rng.random() < 0.6:
+            L.append(f"set class-of-service schedulers {st}-SCHED priority {'strict-high' if float(lat) < 10 else 'medium-high'}")
+        if rng.random() < 0.4:
+            L.append(f"set protocols bgp group SLICE neighbor {ip_tai_lieu(rng)} peer-as {rng.randint(64512, 65534)}")
+    return "\n".join(L)
+
+
+def boc_y_dinh(rng, cfg_text, tele):
+    """Khung ticket ý định cho TP (cờ --fp-y-dinh): cấu hình THẬT đang chạy được dán vào ticket thay đổi slice.
+    Dùng cùng khung với FP y_dinh_cau_hinh để từ vựng 5G/ticket không thành 'lối tắt' gán nhãn."""
+    if not tele:
+        return cfg_text
+    y = rng.choice(tele)
+    head = rng.choice(["## Change request", "### Yêu cầu thay đổi", "## Intent ticket", "### Slice provisioning"])
+    lead = rng.choice(["Cấu hình đang chạy trên thiết bị (trước khi áp dụng):", "Current running config (before change):",
+                       "Running config hiện tại để đối chiếu:", "Pasted from the device for reference:"])
+    return (f"{head}: {y.get('use_case') or 'network slice'}\n\n**Intent**: {y['intent']}\n\n```json\n{y['config']}\n```\n\n"
+            f"{lead}\n\n```\n{cfg_text}\n```")
+
+
+def y_dinh_cau_hinh(rng, tele=None):
+    """FP khó: tài liệu/ticket/hội thoại "ý định mạng -> cấu hình" (dữ liệu telecom-intent-config-sft-10k, Apache-2.0)
+    kèm bản nháp cấu hình thiết bị ngắn. Regex định danh cấu hình (hostname/sysname/set version...) vẫn khớp,
+    nhưng nội dung KHÔNG chứa giá trị bí mật hay hạ tầng nội bộ -> FP."""
+    if not tele:
+        return tai_lieu_lenh(rng)
+    y = rng.choice(tele)
+    ten = y.get("ne") or rng.choice(["gnb", "du", "cu", "upf", "amf"]) + f"-{_slug(y.get('region'), 14)}-{rng.randint(1, 40):02d}"
+    cfg = y["config"]
+    if rng.random() < 0.5:   # JSON gọn một dòng như khi copy từ API
+        try:
+            import json as _json
+            cfg = _json.dumps(_json.loads(cfg), ensure_ascii=False, separators=(",", ":"))
+        except Exception:
+            pass
+    nhap = _dong_thiet_bi(rng, ten, y)
+    kieu = rng.choice(["ticket", "chat", "ghi_chu"])
+    if kieu == "ticket":
+        head = rng.choice(["## Change request", "### Yêu cầu thay đổi", "## Intent ticket", "### Slice provisioning"])
+        return (f"{head}: {y.get('use_case') or 'network slice'}\n\n**Intent**: {y['intent']}\n\n```json\n{cfg}\n```\n\n"
+                f"{rng.choice(['Bản nháp cấu hình thiết bị (chưa áp dụng):', 'Draft device config (not applied yet):'])}\n\n```\n{nhap}\n```")
+    if kieu == "chat":
+        return (f"User: {y['intent']}\nAssistant: {cfg}\n\nUser: {rng.choice(['Render this as device config.', 'Chuyển sang cấu hình thiết bị giúp mình.'])}\n"
+                f"Assistant:\n{nhap}")
+    return f"{y['intent']}\n\n{nhap}\n\n{cfg}"
+
 PLACEHOLDER_RX = r"(?i)(x{4,}|\*{3,}|<[^>\s]{1,40}>|\{\{|\$\{|\[[a-z\- ]{3,30}\]|redacted|removed|changeme|your[_-]?(?:password|key|secret)|\bsecret\b$|\bpassword\b$)"
 
 

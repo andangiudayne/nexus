@@ -83,6 +83,33 @@ def load_cli_rows():
     return d.loc[m, "command"].astype(str).str.slice(0, 200).tolist()
 
 
+def load_telecom():
+    """telecom-intent-config-sft-10k (Apache-2.0): cặp ý định -> cấu hình JSON 5G (CAMARA / O-RAN A1 / 3GPP 28.312 / O1 NRM).
+    Dùng làm nội dung FP khó (cờ --fp-y-dinh). Chia split theo id mẫu để một mẫu không xuất hiện ở cả train và test."""
+    ps = sorted(glob.glob(str(RAW / "telecom_intent_config" / "data" / "*.parquet")))
+    if not ps:
+        return []
+    import pandas as pd
+    out = []
+    for p in ps:
+        for r in pd.read_parquet(p).itertuples(index=False):
+            msgs = {m["role"]: str(m["content"]) for m in r.messages}
+            if not msgs.get("user") or not msgs.get("assistant"):
+                continue
+            ne = None
+            if r.target_layer == "o1_nrm":
+                try:
+                    ne = json.loads(msgs["assistant"])["ManagedElement"]["id"]
+                except Exception:
+                    ne = None
+            out.append({"id": str(r.id), "intent": msgs["user"], "config": msgs["assistant"], "layer": str(r.target_layer),
+                        "ne": ne, "slice_type": str(r.slice_type), "sst": int(r.sst) if pd.notna(r.sst) else 1,
+                        "sd": str(r.sd), "use_case": str(r.use_case), "region": str(r.region),
+                        "latency_ms": float(r.latency_ms) if pd.notna(r.latency_ms) else None,
+                        "split": split_of("tele:" + str(r.id))})
+    return out
+
+
 def _blocks(content):
     if isinstance(content, str):
         return [{"type": "text", "text": content}]
@@ -212,6 +239,31 @@ def config_chunk(rng, cfg, rules_base, nhan_v2=False):
 _PH = re.compile(S.PLACEHOLDER_RX)
 
 
+def cfg_ngan_khong_bi_mat(rng, cfg, rules_base):
+    """(B1, cờ --fp-cfg-ngan) FP khó từ cấu hình THẬT công khai: đoạn ngắn 3–9 dòng quanh một dòng định danh
+    (hostname/sysname/set version/banner, G01–G07) mà KHÔNG khớp luật nào khác (không bí mật, không IP nội bộ)
+    và không đủ 10 dòng cấu hình -> đúng định nghĩa FP của quy tắc nhãn v2 (la_tp_that = False)."""
+    lines = cfg["text"].splitlines()
+    if "_hdr" not in cfg:
+        cfg["_hdr"] = [i for i, ln in enumerate(lines)
+                       if any(rx.search(ln) for n, g, rx in rules_base if n in HEADER_RULES)]
+    if not cfg["_hdr"]:
+        return None
+    for _ in range(6):
+        c = rng.choice(cfg["_hdr"])
+        n = rng.randint(3, 9)
+        s = max(0, min(c - rng.randint(0, n - 1), max(0, len(lines) - n)))
+        t = "\n".join(lines[s:s + n])
+        if not any(rx.search(t) for n_, g, rx in rules_base if n_ in HEADER_RULES):
+            continue
+        if any(rx.search(t) for n_, g, rx in rules_base if n_ not in HEADER_RULES):
+            continue
+        if la_tp_that(t, rules_base):
+            continue
+        return t
+    return None
+
+
 # ------------------------------------------------------------------ carrier
 def llm_api_payload(rng, sess, inject, mode):
     msgs = json.loads(json.dumps(sess["messages"][: rng.randint(2, 14)]))
@@ -316,6 +368,12 @@ def main():
     ap.add_argument("--width", type=int, default=256, help="số ký tự ngữ cảnh mỗi bên chuỗi khớp")
     ap.add_argument("--nhan-v2", action="store_true",
                     help="quy tắc nhãn v2: chỉ gán TP cho đoạn cấu hình có giá trị bí mật thật hoặc >= 10 dòng")
+    ap.add_argument("--fp-y-dinh", type=float, default=0.0, metavar="TY_LE",
+                    help="(B1) thêm loại FP 'y_dinh_cau_hinh' từ telecom_intent_config với tỉ lệ này trong các FP "
+                         "(ví dụ 0.25); 0 = tắt, giữ nguyên benchmark cũ")
+    ap.add_argument("--fp-cfg-ngan", type=float, default=0.0, metavar="TY_LE",
+                    help="(B1) thêm loại FP 'cfg_ngan_khong_bi_mat': đoạn 3–9 dòng cấu hình công khai chỉ có dòng định danh, "
+                         "không bí mật (FP theo nhãn v2), với tỉ lệ này trong các FP; 0 = tắt")
     a = ap.parse_args()
     rng = random.Random(a.seed)
     rules = C.load_rules()
@@ -324,7 +382,36 @@ def main():
     configs = load_configs()
     cli_rows = load_cli_rows()
     sessions = load_sessions()
-    print(f"[i] cấu hình công khai: {len(configs)} file | lệnh CLI có từ khoá nhạy cảm: {len(cli_rows)} | session Claude Code: {len(sessions)}")
+    neg_gens = S.NEGATIVE_GENS
+    tele_pools = {}
+    if a.fp_y_dinh > 0:
+        tele = load_telecom()
+        if not tele:
+            sys.exit("[!] --fp-y-dinh cần data/raw/telecom_intent_config (chạy scripts/tai_ve.py --ten telecom_intent_config).")
+        tele_pools = {sp: [t for t in tele if t["split"] == sp] or tele for sp in ("train", "val", "test")}
+        print(f"[i] B1: FP ý định->cấu hình từ telecom_intent_config: {len(tele)} mẫu, tỉ lệ {a.fp_y_dinh:.0%} trong FP")
+    moi = [(n, f, p) for n, f, p in (("y_dinh_cau_hinh", S.y_dinh_cau_hinh, a.fp_y_dinh),
+                                     ("cfg_ngan_khong_bi_mat", None, a.fp_cfg_ngan)) if p > 0]
+    if moi:
+        con = 1 - sum(p for _, _, p in moi)
+        neg_gens = [(n, f, w * con) for n, f, w in S.NEGATIVE_GENS] + moi
+    if a.fp_cfg_ngan > 0:
+        print(f"[i] B1: FP đoạn cấu hình công khai ngắn không bí mật, tỉ lệ {a.fp_cfg_ngan:.0%} trong FP")
+
+    def sinh_fp(kind, fn, sp):
+        """Gọi bộ sinh FP; với loại mới chỉ lấy nguồn thuộc đúng split sp (chống rò rỉ giữa train/val/test)."""
+        if kind == "tai_lieu_lenh":
+            return fn(rng, cli_rows)
+        if kind == "y_dinh_cau_hinh":
+            return fn(rng, tele_pools.get(sp))
+        if kind == "cfg_ngan_khong_bi_mat":
+            cand = pools[sp]["cfg_hit"] or cfg_hit
+            for _ in range(8):
+                t = cfg_ngan_khong_bi_mat(rng, rng.choice(cand), rules_base)
+                if t:
+                    return t
+            return S.tai_lieu_lenh(rng, cli_rows)
+        return fn(rng)
     if not sessions:
         sys.exit("[!] Chưa có session Claude Code (chạy scripts/tai_ve.py trước).")
     cfg_hit = [c for c in configs if hit_lines(c, rules_base)]
@@ -360,17 +447,25 @@ def main():
                 group = f"gen:{kind}:{rng.randint(0, 59)}"
                 split = split_of(group)
         else:
-            kind, fn = S.chon(rng, S.NEGATIVE_GENS)
-            inj = fn(rng, cli_rows) if kind == "tai_lieu_lenh" else fn(rng)
-            group = f"gen:{kind}:{rng.randint(0, 59)}"
-            split = split_of(group)
-        if label == 1 and kind != "bang_ke_thiet_bi" and rng.random() < 0.25:   # TP khó: bọc như tài liệu
+            kind, fn = S.chon(rng, neg_gens)
+            if kind in ("y_dinh_cau_hinh", "cfg_ngan_khong_bi_mat"):   # chọn nhóm/split trước để lấy nguồn đúng split
+                group = f"gen:{kind}:{rng.randint(0, 59)}"
+                split = split_of(group)
+                inj = sinh_fp(kind, fn, split)
+            else:                              # giữ nguyên thứ tự gọi rng như bản cũ (tái lập benchmark mặc định)
+                inj = fn(rng, cli_rows) if kind == "tai_lieu_lenh" else fn(rng)
+                group = f"gen:{kind}:{rng.randint(0, 59)}"
+                split = split_of(group)
+        if label == 1 and a.fp_y_dinh > 0 and rng.random() < a.fp_y_dinh:   # (B1) TP cũng có khung ticket ý định
+            inj = S.boc_y_dinh(rng, inj, tele_pools.get(split))
+            meta["boc_y_dinh"] = True
+        elif label == 1 and kind != "bang_ke_thiet_bi" and rng.random() < 0.25:   # TP khó: bọc như tài liệu
             inj = S.boc_markdown(rng, inj)
             meta["boc_markdown"] = True
         # --- nhiễu đi kèm (cả TP lẫn FP): model phải tự tìm cửa sổ quyết định
         if rng.random() < 0.35:
-            nk, nfn = S.chon(rng, S.NEGATIVE_GENS)
-            extra = nfn(rng, cli_rows) if nk == "tai_lieu_lenh" else nfn(rng)
+            nk, nfn = S.chon(rng, neg_gens)
+            extra = sinh_fp(nk, nfn, split)
             inj = inj + "\n\n" + extra if rng.random() < 0.5 else extra + "\n\n" + inj
             meta["nhieu_kem"] = nk
         # --- carrier
