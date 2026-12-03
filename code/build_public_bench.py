@@ -268,10 +268,11 @@ HEADER_RULES = {f"G{i:02d}" for i in range(1, 8)}   # G01–G07: chỉ là dòng
 MIN_CFG_LINES = 10
 
 
-def la_tp_that(chunk_text, rules_base):
+def la_tp_that(chunk_text, rules_base, ph=None):
     """Quy tắc nhãn v2: đoạn cấu hình chỉ là TP nếu có giá trị bí mật thật (khớp luật ngoài G01–G07, không phải
     placeholder) HOẶC đủ dài (>= MIN_CFG_LINES dòng cấu hình không rỗng, không phải chú thích)."""
-    co_gia_tri = any(not _PH.search(m.group(0))
+    ph = ph or _PH
+    co_gia_tri = any(not ph.search(m.group(0))
                      for name, g, rx in rules_base if name not in HEADER_RULES for m in rx.finditer(chunk_text))
     if co_gia_tri:
         return True
@@ -279,8 +280,10 @@ def la_tp_that(chunk_text, rules_base):
     return len(dong) >= MIN_CFG_LINES
 
 
-def config_chunk(rng, cfg, rules_base, nhan_v2=False):
-    """Cắt đoạn 15–120 dòng QUANH một dòng có khớp regex gốc (giống người dùng dán một phần cấu hình)."""
+def config_chunk(rng, cfg, rules_base, nhan_v2=False, ph=None):
+    """Cắt đoạn 15–120 dòng QUANH một dòng có khớp regex gốc (giống người dùng dán một phần cấu hình).
+    ph: regex placeholder (mặc định _PH; nhãn v3 dùng _PH3 rộng hơn)."""
+    ph = ph or _PH
     lines = cfg["text"].splitlines()
     hits = hit_lines(cfg, rules_base)
     if not hits:
@@ -298,15 +301,27 @@ def config_chunk(rng, cfg, rules_base, nhan_v2=False):
         if not ms:
             continue
         # mọi chuỗi khớp đều là placeholder/giá trị đã che (xxxx, <key>, {{ }}) -> không phải lộ dữ liệu thật, bỏ
-        if all(_PH.search(x) for x in ms):
+        if all(ph.search(x) for x in ms):
             continue
-        if nhan_v2 and not la_tp_that(t, rules_base):
+        if nhan_v2 and not la_tp_that(t, rules_base, ph):
             continue
         return refresh_secrets(rng, t) if rng.random() < 0.7 else t
     return None
 
 
 _PH = re.compile(S.PLACEHOLDER_RX)
+# (C5, nhãn v3) placeholder rộng hơn: giá trị chỉ là tên trường viết hoa (COMMUNITY, PASSWORD, SECRET, KEY, STRING...)
+# hoặc community SNMP mặc định public/private — thường gặp trong file test parser, không phải bí mật.
+_PH3 = re.compile(S.PLACEHOLDER_RX[:-1] + r"|(?-i:\b(?:COMMUNITY|PASSWORD|PASSWD|SECRET|KEY|STRING|PSK|SHARED-?KEY)\b)"
+                  r"|\bcommunity\s+(?:public|private)\b)")
+
+
+def noi_dung_tp_thay_duoc(noi_dung, mode, rules_base):
+    """(C5, nhãn v3) Phần nội dung TP, ĐÚNG dạng nó xuất hiện trong payload (Read có số dòng ở đầu), có ít nhất một chuỗi
+    khớp luật không? Nếu không, incident chỉ được tạo ra nhờ đoạn nhiễu dán kèm, còn bằng chứng TP thì hệ thống DLP
+    không thấy -> không dùng làm TP."""
+    view = "\n".join(f"{i:>6}\t{ln}" for i, ln in enumerate(noi_dung.splitlines(), 1)) if mode == "tool_read" else noi_dung
+    return any(rx.search(view) for _, g, rx in rules_base)
 
 
 def cfg_ngan_khong_bi_mat(rng, cfg, rules_base):
@@ -478,6 +493,11 @@ def main():
     ap.add_argument("--vo-dai-kb", type=float, nargs=2, default=[20, 400], metavar=("MIN", "MAX"),
                     help="(B3) khoảng độ dài lịch sử hội thoại của payload llm_api, tính bằng KB (log-đều)")
     ap.add_argument("--swe-max", type=int, default=3000, help="(B3) số trajectory SWE-agent tối đa nạp vào")
+    ap.add_argument("--nhan-v3", action="store_true",
+                    help="(C5) quy tắc nhãn v3 = v2 + (a) giá trị kiểu COMMUNITY/PASSWORD/public/private coi là placeholder, "
+                         "(b) TP phải có chuỗi khớp luật nằm trong chính nội dung TP (đúng dạng trong payload)")
+    ap.add_argument("--cua-so-v2", action="store_true",
+                    help="(C5) cắt cửa sổ kiểu mới: chuỗi khớp ở mép cửa sổ khác vẫn được cửa sổ riêng (không đổi nhãn)")
     a = ap.parse_args()
     rng = random.Random(a.seed)
     rules = C.load_rules()
@@ -547,7 +567,7 @@ def main():
                 sp_cfg = rng.choice(["train"] * 70 + ["val"] * 15 + ["test"] * 15)
                 cand = pools[sp_cfg]["cfg_hit"] or cfg_hit
                 cfg = rng.choice(cand)
-                inj = config_chunk(rng, cfg, rules_base, nhan_v2=a.nhan_v2)
+                inj = config_chunk(rng, cfg, rules_base, nhan_v2=a.nhan_v2 or a.nhan_v3, ph=_PH3 if a.nhan_v3 else None)
                 if inj is None:
                     stats["cfg_khong_cat_duoc->dung_bo_sinh"] += 1
                 else:
@@ -573,6 +593,7 @@ def main():
         elif label == 1 and kind != "bang_ke_thiet_bi" and rng.random() < 0.25:   # TP khó: bọc như tài liệu
             inj = S.boc_markdown(rng, inj)
             meta["boc_markdown"] = True
+        noi_dung_tp = inj
         # --- nhiễu đi kèm (cả TP lẫn FP): model phải tự tìm cửa sổ quyết định
         if rng.random() < 0.35:
             nk, nfn = S.chon(rng, neg_gens)
@@ -593,11 +614,14 @@ def main():
             text = chat_ui_payload(rng, sess, inj)
         else:
             text = web_payload(rng, sess, inj)
+        if a.nhan_v3 and label == 1 and not noi_dung_tp_thay_duoc(noi_dung_tp, meta.get("mode"), rules_base):
+            stats["v3_bo_tp_bang_chung_khong_khop_luat"] += 1
+            continue
         rec = {"id": f"pub-{len(out['train']) + len(out['val']) + len(out['test']):06d}", "source": "pub:" + kind,
                "dest_host": rng.choice(HOSTS[carrier]), "channel": "web_post", "text": text, "label": label,
                "label_soft": float(label), "label_src": "synthetic",
                "group": group + "|" + sess["key"], "meta": {**meta, "kind": kind, "carrier": carrier, "session": sess["key"]}}
-        rec = C.featurize_record(rec, rules, k=a.k, width=a.width)
+        rec = C.featurize_record(rec, rules, k=a.k, width=a.width, cua_so_v2=a.cua_so_v2)
         if rec["n_base_hits"] == 0:      # hệ thống DLP sẽ không tạo incident -> không thuộc bài toán
             stats["bo_khong_khop_luat"] += 1
             continue

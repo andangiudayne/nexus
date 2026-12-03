@@ -107,12 +107,15 @@ def rule_vector(text, rules, dlp_tokens=None):
     return v
 
 
-def extract_windows(text, rules, k=8, width=256, per_rule=3, include_noise=False):
+def extract_windows(text, rules, k=8, width=256, per_rule=3, include_noise=False, v2=False):
     """Trả về tối đa k cửa sổ [{rule, match, window}] quanh các chuỗi khớp.
     - quét trên bản ĐÃ giải escape (model đọc văn bản tự nhiên)
     - ưu tiên đa dạng luật: lấy vòng tròn qua các luật khớp, mỗi luật tối đa per_rule cửa sổ
     - bỏ cửa sổ trùng lặp/chồng lấn
-    - chuỗi khớp được đánh dấu bằng ⟦ ⟧ để model biết vị trí."""
+    - chuỗi khớp được đánh dấu bằng ⟦ ⟧ để model biết vị trí.
+    v2=True (C5, cờ --cua-so-v2): chuỗi khớp chỉ bị coi là "đã có trong cửa sổ khác" khi nằm ở VÙNG GIỮA cửa sổ đó
+    (cách hai mép >= width/2). Bản cũ bỏ qua cả chuỗi khớp ở MÉP cửa sổ, mà phần mép thường bị cắt khi tokenize
+    (max_len token) -> bằng chứng thật của TP có thể biến mất khi nó nằm sát một đoạn nhiễu."""
     dec = unescape_json_text(text)
     by_rule = {}
     for name, grp, rx in rules:
@@ -134,10 +137,14 @@ def extract_windows(text, rules, k=8, width=256, per_rule=3, include_noise=False
                 continue
             s, e = by_rule[n][rnd]
             lo, hi = max(0, s - width), min(len(dec), e + width)
-            if any(a <= s < b for a, b in spans):      # chuỗi khớp đã nằm trong cửa sổ khác
-                continue
-            if any(min(hi, b) - max(lo, a) > 0.5 * (hi - lo) for a, b in spans):   # chồng lấn > 50%
-                continue
+            if v2:
+                if any(a + width // 2 <= s and e <= b - width // 2 for a, b in spans):   # đã nằm ở vùng giữa cửa sổ khác
+                    continue
+            else:
+                if any(a <= s < b for a, b in spans):      # chuỗi khớp đã nằm trong cửa sổ khác
+                    continue
+                if any(min(hi, b) - max(lo, a) > 0.5 * (hi - lo) for a, b in spans):   # chồng lấn > 50%
+                    continue
             if sum(1 for c in chosen if c["rule"] == n) >= per_rule:
                 continue
             spans.append((lo, hi))
@@ -164,10 +171,10 @@ def read_jsonl(path):
                 yield json.loads(line)
 
 
-def featurize_record(rec, rules, k=8, width=256, dlp_tokens=None):
+def featurize_record(rec, rules, k=8, width=256, dlp_tokens=None, cua_so_v2=False):
     """Bổ sung 'rules' (vector) và 'windows' cho bản ghi; dùng chung cho mọi nguồn dữ liệu."""
     text = rec["text"][:MAX_TEXT]
     rec["rules"] = rule_vector(text, rules, dlp_tokens)
-    rec["windows"] = extract_windows(text, rules, k=k, width=width)
+    rec["windows"] = extract_windows(text, rules, k=k, width=width, v2=cua_so_v2)
     rec["n_base_hits"] = sum(v for n, v in rec["rules"].items() if n.startswith(("G", "AN_")))
     return rec

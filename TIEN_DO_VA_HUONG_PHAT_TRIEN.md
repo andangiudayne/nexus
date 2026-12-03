@@ -181,6 +181,8 @@ Ngoài 25 luật chính còn có các **regex nhiễu `NH_*`** trong `code/commo
 
 **Quy tắc nhãn v2** (`--nhan-v2`) coi G01–G07 là luật "định danh cấu hình", không chứa bí mật. Một đoạn cấu hình chỉ được tính TP khi khớp ít nhất một luật G08–G25 với giá trị không phải placeholder, hoặc dài từ 10 dòng cấu hình trở lên. **Nếu đổi thứ tự luật, phải sửa `HEADER_RULES` trong `code/build_public_bench.py`.**
 
+**Quy tắc nhãn v3** (`--nhan-v3`, C5): giống v2, thêm hai điều. (a) Giá trị chỉ là tên trường viết hoa (`COMMUNITY`, `PASSWORD`, `SECRET`, `KEY`…) hoặc community `public`/`private` được coi là placeholder. (b) TP phải có ít nhất một chuỗi khớp luật nằm trong chính nội dung TP, đúng dạng nó xuất hiện trong payload (khi dán qua công cụ Read, mỗi dòng có tiền tố số dòng). Kết quả ở mục 10.1 (C5).
+
 ### 4.3 Dùng bộ luật khác
 
 Muốn thử bộ luật khác, đặt file luật (cùng định dạng, 25 luật) rồi trỏ tới nó bằng biến môi trường:
@@ -405,6 +407,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C2 (RQ4):** so sánh 5 backbone trên GPU. mmBERT-base tốt nhất (PR-AUC 0,997, giảm 98,2% FP) nhưng mọi backbone đều sót ít nhất 1 TP, và đều sót cùng TP có nhãn đáng ngờ.
 - **C3:** thêm phương pháp kết hợp DL + TF-IDF vào `evaluate.py` (cờ `--ket-hop`). Trung bình xác suất cho 0 TP sót, giảm 93,2% FP trên test mốc, nên giữ.
 - **C4:** khai thác 2.000 FP khó từ một kho FP mới (chỉ nguồn split train) rồi huấn luyện lại. PR-AUC 0,993 nhưng sót 1 TP, giảm 44,9% FP, nên không giữ.
+- **C5:** kiểm tra nhãn phát hiện lỗi cắt cửa sổ (bằng chứng ở mép cửa sổ nhiễu bị bỏ qua) và hai kiểu nhãn sai. Thêm `--cua-so-v2` (giữ) và `--nhan-v3` (giữ cờ, không khuyên dùng). Cửa sổ v2 + C3: **0 TP sót ở cả 3 seed, giảm khoảng 99% FP**, là cấu hình tốt nhất hiện có.
 
 ---
 
@@ -589,6 +592,25 @@ Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test
 
 - **Không giữ.** PR-AUC tăng, nhưng ngưỡng val bị một TP yếu kéo xuống 0,004, nên giảm FP chỉ còn 44,9% và vẫn sót 1 TP. Thêm FP khó không chữa được vấn đề, vì vấn đề nằm ở các TP điểm thấp.
 
+**C5. Kiểm tra nhãn (confident learning) → sửa cách cắt cửa sổ và quy tắc nhãn** (`code/kiem_tra_nhan.py`):
+- Điểm ngoài mẫu lấy theo hai cách: train dùng B2 kiểm định chéo 5 phần (chia theo nhóm nguồn); val dùng DL. Ngưỡng tự tin cho mỗi lớp lấy theo Northcutt và cộng sự (2021). Chỉ 3 mẫu bị đánh dấu (2 TP batfish, 1 FP tài liệu có IP nội bộ), nên mình xem thêm bằng mắt 15 TP điểm thấp nhất trên val.
+- **Phát hiện 1: lỗi cắt cửa sổ (không phải lỗi nhãn).** Cả 5 TP điểm thấp nhất trên val (0,026–0,046) đều chỉ còn 1 cửa sổ, nằm quanh đoạn nhiễu dán kèm (placeholder, mã, tài liệu). Bí mật thật của cấu hình (ví dụ `password 7 0622…`) cũng nằm trong khoảng ±256 ký tự của cửa sổ đó, nên `extract_windows` coi là "đã có" và bỏ qua. Nhưng nó ở mép cửa sổ, và phần mép bị cắt khi tokenize (192 token), nên model không bao giờ thấy.
+  → **Cửa sổ v2** (`--cua-so-v2`): chuỗi khớp chỉ được coi là "đã có" khi nằm ở vùng giữa cửa sổ khác (cách mép ≥ 128 ký tự). Benchmark dựng lại giữ nguyên incident, nhãn, payload và vector luật; chỉ khác cửa sổ (trung bình 1,50 → 2,55 cửa sổ/incident).
+- **Phát hiện 2: nhãn sai thật.** (a) File test parser của batfish có giá trị chỉ là chữ mẫu (`set snmp community COMMUNITY`, `community public`) mà vẫn được tính là "có giá trị bí mật". (b) Đoạn cấu hình dán qua công cụ Read có tiền tố số dòng, nên các luật neo đầu dòng (`^set system host-name`) không khớp. Incident chỉ được tạo nhờ đoạn nhiễu, còn bằng chứng TP thì hệ thống DLP không thấy (ví dụ `pub-010061`: file test 18 dòng, IPv6 dải tài liệu, không bí mật).
+  → **Nhãn v3** (`--nhan-v3`): v2, cộng thêm placeholder rộng hơn (tên trường viết hoa, community public/private), và yêu cầu TP phải có chuỗi khớp luật nằm trong chính nội dung TP, đúng dạng trong payload. Khi dựng 12.000 incident, quy tắc này bỏ 38 TP.
+
+Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v3 thì incident khác):
+
+| Cấu hình | DL PR-AUC | DL TP sót | DL giảm FP (%) | B2 TP sót / giảm FP | C3 TP sót | C3 giảm FP (%) |
+|---|---|---|---|---|---|---|
+| A1 (cửa sổ cũ), seed 2026 / 1 / 2 | 0,987 / 0,994 / 0,993 | 1 / 1 / 2 | 92,5 / 80,5 / 77,6 | 1 / 92,7% | 0 / 1 / 1 | 93,2 / 92,2 / 95,6 |
+| **Cửa sổ v2**, seed 2026 / 1 / 2 | 1,000 / 0,999 / 0,999 | **0 / 0 / 0** | 51,4 / 83,0 / 75,0 | 0 / 91,4% | **0 / 0 / 0** | **98,6 / 99,1 / 99,0** |
+| Nhãn v3 + cửa sổ v2, seed 2026 | 1,000 | 2 | 100,0 | 0 / 92,3% | 1 | 99,9 |
+
+- **Giữ cửa sổ v2** (cờ `--cua-so-v2`, mặc định chưa bật để tái lập kết quả cũ). Với cửa sổ v2, DL không sót TP nào ở cả 3 seed; khi kết hợp TF-IDF (C3), cả 3 seed đều 0 TP sót và giảm khoảng 99% FP. Đây là cấu hình tốt nhất hiện có. DL đơn lẻ giảm FP dao động mạnh (51–83%), vì ngưỡng val do TP yếu nhất quyết định.
+- **Nhãn v3: giữ cờ nhưng không khuyên dùng.** Val trở nên quá "sạch" (PR-AUC 1,0 ngay ở bước 400), nên ngưỡng chọn cao (0,068) và test sót 2 TP: một file test parser chỉ có dòng định danh, và một TP **đúng nhãn và khó** (neighbor BGP IP nội bộ trong topology LabD, dán sau tài liệu cũng có IP nội bộ).
+- **Còn lại để người dùng quyết định:** TP chỉ dựa vào quy tắc "≥10 dòng cấu hình, không có bí mật". Phần lớn là file test parser batfish, như `pub-001089` và `pub-005176`, là các TP mà mọi backbone đều sót. Có nên coi những đoạn này là FP (đề xuất "nhãn v4") hay không là câu hỏi về định nghĩa bài toán, không phải chuyện kỹ thuật.
+
 ### 10.2 Bài học
 
 1. **Lỗi nạp trọng số không báo:** bản safetensors của ettin/mmBERT lưu embedding dưới tên `decoder.weight`. Nếu không vá, embedding bị khởi tạo ngẫu nhiên mà không có lỗi nào. `load_encoder` trong `model.py` nay tự vá và dừng hẳn nếu vẫn còn thiếu tham số.
@@ -596,6 +618,9 @@ Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test
 3. **Một nhãn sai có thể làm mất phần lớn mức giảm FP:** với tiêu chí recall 100%, ngưỡng do TP điểm thấp nhất quyết định. Trước khi chốt ngưỡng, **luôn kiểm tra lại nhãn của các TP bị chấm thấp**.
 4. Benchmark sinh tự động dễ hơn thực tế; dùng để chọn kiến trúc, không dùng để báo cáo mức giảm FP thực tế.
 5. Tập val quá nhỏ (vài TP) làm ngưỡng không ổn định; chạy thử nhỏ chỉ để kiểm tra code.
+6. **Kiểm tra đầu vào của model trước khi đổ lỗi cho nhãn hay backbone** (C5): các TP điểm thấp nhất đều do bằng chứng bị cắt khỏi cửa sổ. Sửa cách cắt cửa sổ (`--cua-so-v2`) có tác dụng hơn mọi thay đổi model (DAPT, backbone lớn, hard-negative).
+7. **Mức giảm FP @recall 100% của một lần chạy có nhiễu khoảng ±8 điểm** giữa các seed (C6). So sánh hai cấu hình phải dùng nhiều seed, hoặc ít nhất ghi rõ đây là một lần chạy.
+8. Payload dán qua công cụ Read có tiền tố số dòng, nên các luật neo `^` (G01–G07) không khớp. Khi sinh dữ liệu phải kiểm tra bằng chứng theo đúng dạng nó xuất hiện trong payload.
 
 ---
 
