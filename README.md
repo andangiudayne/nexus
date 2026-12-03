@@ -6,7 +6,7 @@ Model **HybridMIL** (Transformer encoder + Multiple-Instance Learning + nhánh v
 
 **Đọc trước:** [TIEN_DO_VA_HUONG_PHAT_TRIEN.md](TIEN_DO_VA_HUONG_PHAT_TRIEN.md). File này mô tả đầy đủ: dữ liệu lấy từ đâu và bao nhiêu, benchmark mô phỏng bài toán ra sao, cách dựng bộ regex công khai, dữ liệu có đủ rộng không, cách chạy từng bước, tiến độ và hướng phát triển.
 
-> **Máy mới, chưa cài gì?** Làm theo [HUONG_DAN_MAY_MOI.md](HUONG_DAN_MAY_MOI.md): 8 bước theo thứ tự, từ cài Python/Git đến đọc kết quả.
+> **Máy mới:** clone repo, mở Claude Code trong thư mục repo và nói *"đọc VIEC_CHO_CLAUDE.md rồi làm"*; Claude sẽ tự cài, tải dữ liệu, chạy và hoàn thiện model. Muốn tự làm tay thì theo [HUONG_DAN_MAY_MOI.md](HUONG_DAN_MAY_MOI.md).
 
 ## Clone về máy mới và chạy (một lệnh)
 

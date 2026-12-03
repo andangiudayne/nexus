@@ -2,11 +2,13 @@
 
 Đề tài nghiên cứu sinh viên **NEXUS 2026**: phân loại cảnh báo DLP thật/giả (TP/FP) bằng model HybridMIL. Tài liệu chính: `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` (dữ liệu, regex, kiến trúc, tiến độ, lộ trình). Hướng dẫn cài và chạy trên máy mới: `HUONG_DAN_MAY_MOI.md`. Người dùng nói tiếng Việt; trả lời bằng tiếng Việt.
 
+> **Trên máy mới:** khi người dùng bảo "làm", hãy đọc và làm theo [VIEC_CHO_CLAUDE.md](VIEC_CHO_CLAUDE.md) từ phần 0 đến hết. File đó gồm cài môi trường, chạy mốc, mở rộng dữ liệu và hoàn thiện model.
+
 ## Quy tắc bắt buộc
 
 1. **Chỉ dùng dữ liệu công khai.** Repo đang công khai. Chỉ dùng dataset công khai (Hugging Face, Kaggle, Zenodo, GitHub… có license cho phép) và luật `code/regex_cong_khai.txt`. Không commit, không ghi vào tài liệu hay báo cáo bất kỳ dữ liệu, bộ luật, tên tổ chức, đường dẫn hay số liệu nào không công khai. Trước mỗi lần push: chạy `git status`, xem lại diff, và tìm các từ khóa nhạy cảm bằng `git grep --cached`.
 2. **Báo cáo trung thực.** Phần nào chưa chạy thử thì nói rõ là chưa chạy. Không bịa số liệu, không ước lượng như thể đã đo.
-3. **Tiến độ chậm mà chắc.** Đề tài kéo dài khoảng 10 tuần; người dùng muốn mỗi tuần làm trọn một phần việc nhỏ, có kết quả đo được, rồi viết báo cáo tuần đúng với phần đó. Không gộp nhiều mục kế hoạch vào một lần trừ khi người dùng yêu cầu. Sau mỗi phần việc, cập nhật mục 9–10 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
+3. **Tiến độ chậm mà chắc.** Đề tài kéo dài khoảng 10 tuần; người dùng muốn mỗi tuần làm trọn một phần việc nhỏ, có kết quả đo được, rồi viết báo cáo tuần đúng với phần đó. Không gộp nhiều mục kế hoạch vào một lần trừ khi người dùng yêu cầu. Người dùng **đã yêu cầu** máy mới tự làm hết theo `VIEC_CHO_CLAUDE.md`, nên được làm liên tục nhiều mục, nhưng vẫn mỗi mục một commit riêng để chia báo cáo theo tuần. Sau mỗi phần việc, cập nhật mục 9–10 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
 4. **Báo cáo tuần** (form của trường, tiếng Việt, gồm 5 ô: Đã làm gì / Kết quả / Khó khăn / Kế hoạch tuần tới / Số giờ làm việc): người đọc là giảng viên, hạn nộp 23:59 Chủ nhật. Số liệu chỉ lấy từ dữ liệu công khai. Số giờ thì để người dùng tự điền hoặc ước theo việc thật đã làm; không thổi phồng.
 5. **Giữ khả năng tái lập.** Thay đổi nào làm khác dữ liệu sinh ra thì thêm cờ tùy chọn (như `--nhan-v2`), không sửa hành vi mặc định. Mỗi thí nghiệm ghi vào một `runs/<tên>` riêng.
 6. **An toàn khi tải dữ liệu.** Không nạp file pickle (`.bin`, `.pt` của người khác, `.pkl`). Model chỉ lấy `.safetensors`; nếu repo chỉ có `.bin`, tìm PR chuyển đổi của `SFconvertbot` (xem `HF_REVISION` trong `scripts/tai_ve.py`). Không chạy script nằm trong dữ liệu tải về. Kiểm tra license trước khi dùng; nguồn không rõ license thì hỏi người dùng.
