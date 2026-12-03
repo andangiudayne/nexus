@@ -64,7 +64,7 @@ def kiem_tra_tai_ve(encoders):
 def huan_luyen_va_danh_gia(a, encoder, d_aux, d_pub, hau_to):
     ten_bb = Path(encoder).name
     r_gd1 = ROOT / "runs" / f"gd1_{ten_bb}{a.cau_hinh}"
-    r_gd2 = ROOT / "runs" / f"gd2_{ten_bb}_{hau_to}"
+    r_gd2 = ROOT / "runs" / f"gd2_{ten_bb}_{hau_to}{a.gd1_khac}"
 
     if (r_gd1 / "best").exists():
         print(f"\n[bỏ qua] 4/6 giai đoạn 1 ({ten_bb}) đã có: {r_gd1 / 'best'}")
@@ -105,6 +105,10 @@ def main():
                     help="dùng hết dữ liệu có nhãn (Issue Reports đầy đủ, 150k Prowl), benchmark 12.000, 2.000 bước giai đoạn 1")
     ap.add_argument("--so-sanh-backbone", action="store_true", help=f"lặp qua {len(BACKBONES)} backbone: {', '.join(BACKBONES)}")
     ap.add_argument("--bo-qua-tai", action="store_true", help="bỏ qua bước tải dữ liệu/model")
+    # --- tuỳ chọn mở rộng (mặc định None = giữ đúng cấu hình của chế độ đang chọn)
+    ap.add_argument("--prowl", type=int, default=None, help="số mẫu Prowl cho giai đoạn 1 (mặc định theo chế độ; tối đa 503027)")
+    ap.add_argument("--issue", type=int, default=None, help="số mẫu Issue Reports cho giai đoạn 1 (mặc định theo chế độ)")
+    ap.add_argument("--buoc-gd1", type=int, default=None, help="số bước giai đoạn 1 (mặc định theo chế độ)")
     ap.add_argument("--ten", default="", help="tên thí nghiệm, thêm vào tên benchmark và thư mục giai đoạn 2 (ví dụ b1)")
     ap.add_argument("--fp-y-dinh", type=float, default=0.0, help="(B1) tỉ lệ FP ý định->cấu hình từ telecom_intent_config")
     ap.add_argument("--fp-cfg-ngan", type=float, default=0.0, help="(B1) tỉ lệ FP đoạn cấu hình công khai ngắn không bí mật")
@@ -114,16 +118,26 @@ def main():
     kiem_tra_thu_vien()
 
     if a.nhanh:
-        a.n, a.epochs, a.buoc_gd1, a.cau_hinh = 600, 1, 20, "_thu"
+        a.n, a.epochs, buoc_gd1, a.cau_hinh = 600, 1, 20, "_thu"
         n_issue, n_prowl, ten_aux = 20000, 20000, "aux_gd1"
     elif a.day_du:
         a.n, a.epochs = a.n or 12000, a.epochs or 3
-        a.buoc_gd1, a.cau_hinh = 2000, "_daydu"
+        buoc_gd1, a.cau_hinh = 2000, "_daydu"
         n_issue, n_prowl, ten_aux = 100000, 150000, "aux_gd1_daydu"
     else:
         a.n, a.epochs = a.n or 3000, a.epochs or 2
-        a.buoc_gd1, a.cau_hinh = 300, ""
+        buoc_gd1, a.cau_hinh = 300, ""
         n_issue, n_prowl, ten_aux = 20000, 20000, "aux_gd1"
+    # đổi dữ liệu/số bước giai đoạn 1 -> thư mục riêng, không dùng nhầm kết quả của cấu hình mặc định
+    cau_hinh_goc = a.cau_hinh
+    if (a.prowl or n_prowl) != n_prowl or (a.issue or n_issue) != n_issue:
+        n_prowl, n_issue = a.prowl or n_prowl, a.issue or n_issue
+        ten_aux = f"aux_gd1_p{n_prowl}_i{n_issue}"
+        a.cau_hinh += f"_p{n_prowl}_i{n_issue}"
+    a.buoc_gd1 = a.buoc_gd1 or buoc_gd1
+    if a.buoc_gd1 != buoc_gd1:
+        a.cau_hinh += f"_s{a.buoc_gd1}"
+    a.gd1_khac = a.cau_hinh[len(cau_hinh_goc):]   # giai đoạn 2 khởi tạo từ giai đoạn 1 khác -> thư mục gd2 cũng khác
     encoders = [str(ROOT / "models" / b) for b in BACKBONES] if a.so_sanh_backbone else [a.encoder]
     hau_to = f"{a.nhan}_n{a.n}" + ("_thu" if a.nhanh else "") + (f"_{a.ten}" if a.ten else "")
     d_aux = ROOT / "data" / "processed" / ten_aux

@@ -303,6 +303,7 @@ python chay_tat_ca.py           # chạy chuẩn
 | `--ten` | trống | Tên thí nghiệm, thêm vào tên thư mục benchmark và giai đoạn 2 (ví dụ `--ten b1` → `pub_v2_n12000_b1`, `runs/gd2_…_v2_n12000_b1`) |
 | `--fp-y-dinh`, `--fp-cfg-ngan` | 0 (tắt) | (B1) Tỉ lệ 2 loại FP khó mới trong các FP, ví dụ `0.2` |
 | `--cfg-da-hang` | tắt | (B2) Thêm cấu hình đa hãng công khai (nguồn 15–20) |
+| `--prowl`, `--issue`, `--buoc-gd1` | theo chế độ | (Phần 4) Số mẫu Prowl / Issue Reports và số bước giai đoạn 1; đổi thì thư mục dữ liệu và run có hậu tố riêng |
 | `--vo-dai` | tắt | (B3) Vỏ SWE-agent (nguồn 21) và payload `llm_api` dài 20–400 KB. Cần tải trước: `python -I -X utf8 scripts/tai_ve.py --chi mo_rong` |
 
 Đầu ra: `data/processed/pub_v2_n3000/`, `runs/gd1_<backbone>/`, `runs/gd2_<backbone>_v2_n3000/danh_gia/BANG_KET_QUA.md`. Thư mục checkpoint có tên backbone, nên đổi backbone sẽ không dùng nhầm checkpoint cũ.
@@ -398,6 +399,8 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **B1:** thêm 2 loại FP khó từ tài liệu thật, sau cờ `--fp-y-dinh`, `--fp-cfg-ngan`: ý định→cấu hình (telecom) và đoạn cấu hình công khai ngắn không có bí mật. B2 (TF-IDF) giảm từ PR-AUC 0,998 xuống 0,980 (mục 10.1). `chay_tat_ca.py` có thêm `--ten` để mỗi thí nghiệm dùng thư mục benchmark/run riêng.
 - **B2:** thêm 6 nguồn cấu hình đa hãng công khai (Apache-2.0/MIT/BSD-3), sau cờ `--cfg-da-hang`. Số file cấu hình có khớp luật tăng từ 1.597 lên 1.849 (+16%), có thống kê theo hãng (`thong_ke_hang.json`). Huawei thật tăng từ 0 lên 22 file. Fortinet/MikroTik có file nhưng bộ luật không bắt được.
 - **B3:** thêm "vỏ" từ SWE-agent-trajectories (CC BY 4.0) và payload `llm_api` dài 20–400 KB (ghép nhiều lượt/nhiều session), sau cờ `--vo-dai`. Độ dài payload trung vị tăng từ 1.371 lên 4.299 ký tự (riêng `llm_api`: 5,3 KB → 93 KB). DL không sót TP nào trên test B3 và cả trên test mốc A1 (mục 10.1).
+- **B4, B5:** chưa làm. B4 cần người dùng đồng ý chạy script tải của CredData, hoặc có tài khoản BigQuery cho SecretBench; B5 không rõ license.
+- **Phần 4:** thêm cờ `--prowl/--issue/--buoc-gd1`; chạy giai đoạn 1 với toàn bộ Prowl (484.906 mẫu train, 20.000 bước, 59 phút). Trên cùng test với A1: DL PR-AUC 0,994, giảm 96,8% FP nhưng sót 3 TP, nên không giữ làm mặc định.
 
 ---
 
@@ -501,6 +504,26 @@ Kết quả (12.000 incident, `runs/gd2_ettin-encoder-32m_v2_n12000_b3`). Benchm
 - Cả B2 và DL đều không sót TP trên test B3, nhưng DL giảm FP kém B2 nhiều (68,4% so với 97,1%).
 - Đánh giá chéo trên val/test của mốc A1: PR-AUC 0,994 (A1: 0,987), **0 TP sót**, giảm 75,3% FP. Học trên vỏ dài giúp DL không sót TP trên test mốc, nhưng mức giảm FP thấp hơn A1 (92,5%, khi A1 sót 1 TP).
 - Hạn chế: chỉ carrier `llm_api` dài ra; web/chat/gateway vẫn ngắn. Benchmark lưu 12.000 ký tự đầu của payload, nhưng vector luật và cửa sổ đã tính trên toàn văn.
+
+#### B4, B5. Chưa làm (cần người dùng quyết định)
+
+- **B4:** Samsung CredData phải chạy script `download_data.py` của họ. Script này `git fetch` khoảng 300 repo ở commit cố định rồi tự che credential bằng `obfuscate_creds.py` (đã đọc, chưa chạy). Theo quy tắc, cần người dùng đồng ý trước khi chạy. SecretBench cần tài khoản Google BigQuery.
+- **B5:** `nlile/misc-merged-claude-code-traces-v1` vẫn không ghi license (kiểm tra ngày 03/12/2026), nên bỏ qua.
+
+#### Phần 4. Giai đoạn 1 lớn hơn (`--prowl 503027 --buoc-gd1 20000`)
+
+- Dữ liệu giai đoạn 1 `aux_gd1_p503027_i100000`: train 484.906 mẫu (TP khoảng 166.502), gấp khoảng 4 lần bản `--day-du`. Giai đoạn 1 chạy 20.000 bước (320 nghìn mẫu được nhìn thấy), mất 59,1 phút trên GPU khi máy chạy song song việc khác.
+- PR-AUC trên val của giai đoạn 1: 0,987 (bản mốc: 0,960). **Hai tập val này khác nhau** (val phụ thuộc số mẫu Prowl), nên không so trực tiếp.
+- `chay_tat_ca.py` có thêm cờ tuỳ chọn `--prowl`, `--issue`, `--buoc-gd1`; mặc định giữ nguyên. Khi đổi giai đoạn 1, thư mục dữ liệu và thư mục run tự có hậu tố riêng (ví dụ `_p503027_i100000_s20000`), không dùng nhầm kết quả cũ.
+
+| Cấu hình (DL, test) | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| A1: giai đoạn 1 mốc, benchmark 12.000 | 0,987 | 1 | 92,5 |
+| Giai đoạn 1 lớn, benchmark 12.000 (cùng test với A1) | 0,994 | 3 | 96,8 |
+| Giai đoạn 1 lớn, benchmark 30.000 (`--n 30000`, test 4.855 incident) | 0,994 | **0** | 44,7 |
+
+- **Không giữ làm cấu hình mặc định:** trên cùng test với A1, PR-AUC và mức giảm FP tăng nhưng sót 3 TP. Cả 3 TP này đều thuộc nhóm có nhãn đáng ngờ hoặc bị mất bằng chứng do cách cắt cửa sổ (xem C5).
+- Với benchmark 30.000, DL không sót TP nào nhưng ngưỡng val thấp nên chỉ giảm 44,7% FP. B2 trên cùng benchmark: PR-AUC 0,999, 0 sót, giảm 92,0% FP.
 
 ### 10.2 Bài học
 
