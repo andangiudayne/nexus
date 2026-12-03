@@ -402,6 +402,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **B4, B5:** chưa làm. B4 cần người dùng đồng ý chạy script tải của CredData, hoặc có tài khoản BigQuery cho SecretBench; B5 không rõ license.
 - **Phần 4:** thêm cờ `--prowl/--issue/--buoc-gd1`; chạy giai đoạn 1 với toàn bộ Prowl (484.906 mẫu train, 20.000 bước, 59 phút). Trên cùng test với A1: DL PR-AUC 0,994, giảm 96,8% FP nhưng sót 3 TP, nên không giữ làm mặc định.
 - **C1 (DAPT):** MLM 2.000 bước trên 20 nghìn đoạn văn bản công khai không nhãn (chỉ split train). DL PR-AUC 0,991 nhưng sót 1 TP, giảm 57,8% FP, nên không giữ.
+- **C2 (RQ4):** so sánh 5 backbone trên GPU. mmBERT-base tốt nhất (PR-AUC 0,997, giảm 98,2% FP) nhưng mọi backbone đều sót ít nhất 1 TP, và đều sót cùng TP có nhãn đáng ngờ.
 
 ---
 
@@ -542,6 +543,22 @@ Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test
 - PR-AUC val của giai đoạn 1 gần như không đổi (0,960 → 0,962). **Không giữ:** vẫn sót 1 TP và giảm FP thấp hơn mốc, thấp hơn cả khoảng dao động giữa các seed ở C6 (77,6–92,5%).
 - `dapt_mlm.py` nay chạy được trên GPU và có `--seed`. `chay_tat_ca.py` chấp nhận encoder tự huấn luyện trong `models/`: không cần có trong MANIFEST, chỉ cần có `.safetensors`.
 - Hạn chế: lệnh CLI (multivendor_cli) không chia split, vì chúng cũng xuất hiện trong FP của cả train lẫn test.
+
+**C2. So sánh backbone (RQ4)** (`python chay_tat_ca.py --day-du --so-sanh-backbone --bo-qua-tai`, GPU, 03/12/2026, tổng khoảng 2 giờ):
+
+| Backbone | PR-AUC val giai đoạn 1 | DL PR-AUC (test) | DL TP sót | DL giảm FP (%) | Thời gian giai đoạn 1 + 2 (phút)* |
+|---|---|---|---|---|---|
+| ettin-encoder-32m (A1) | 0,960 | 0,987 | 1 | 92,5 | 4,6 + 15,1 |
+| mmBERT-small | 0,969 | 0,994 | 3 | 98,9 | 10,1 + 21,8 |
+| ettin-encoder-150m | 0,968 | 0,991 | 3 | 90,8 | 12,0 + 16,6 |
+| SecureBERT2.0-base | 0,965 | 0,991 | 3 | 95,1 | 8,8 + 13,3 |
+| mmBERT-base | 0,972 | **0,997** | 1 | **98,2** | 10,4 + 15,1 |
+
+\* Đo khi GPU đang chạy song song các thí nghiệm khác, nên chỉ để tham khảo, không phải số đo tốc độ chuẩn.
+
+- Backbone lớn hơn cho PR-AUC cao hơn (mmBERT-base tốt nhất: 0,997, giảm 98,2% FP) nhưng **không backbone nào đạt 0 TP sót**.
+- Cả 5 backbone đều sót cùng TP `pub-001089` (nhãn đáng ngờ, mục A1), và 3/5 sót `pub-008988` (bằng chứng bị mất do cách cắt cửa sổ, xem C5). Nút thắt nằm ở dữ liệu và cách cắt cửa sổ, không ở backbone.
+- Chưa thử backbone lớn với cửa sổ v2 (C5).
 
 ### 10.2 Bài học
 
