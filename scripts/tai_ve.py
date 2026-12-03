@@ -106,11 +106,47 @@ def tai_zip(url, dest):
             z.extract(m, dest)
 
 
+def _la_cfg_batfish(p):
+    return "/testconfigs/" in p or (p.startswith("networks/") and "/configs/" in p)
+
+
+def tai_batfish_git(dest):
+    """Dự phòng khi API GitHub hết lượt (60 lần/giờ khi không đăng nhập): sparse clone bằng git, chỉ lấy blob cần,
+    rồi chép đúng các file cấu hình sang dest (không để thư mục .git lẫn vào dữ liệu)."""
+    import os
+    import shutil
+    import stat
+    import subprocess
+
+    def xoa(p):   # file pack của .git là chỉ-đọc trên Windows -> bỏ cờ chỉ-đọc rồi xoá
+        shutil.rmtree(p, onerror=lambda fn, path, _e: (os.chmod(path, stat.S_IWRITE), fn(path)))
+    tmp = dest.parent / "_tam_batfish_git"
+    if tmp.exists():
+        xoa(tmp)
+    run = lambda *c: subprocess.run(["git", *c], check=True, capture_output=True, text=True)  # noqa: E731
+    run("clone", "--filter=blob:none", "--no-checkout", "--depth", "1", "https://github.com/batfish/batfish.git", str(tmp))
+    run("-C", str(tmp), "sparse-checkout", "set", "--no-cone", "**/testconfigs/**", "/networks/**/configs/**")
+    run("-C", str(tmp), "checkout")
+    n = 0
+    for f in tmp.rglob("*"):
+        rel = f.relative_to(tmp).as_posix()
+        if f.is_file() and not rel.startswith(".git/") and _la_cfg_batfish(rel):
+            out = dest / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, out)
+            n += 1
+    xoa(tmp)
+    log(f"   batfish (git): {n} file cấu hình")
+
+
 def tai_batfish(dest):
     """Chỉ lấy các file cấu hình (testconfigs của parser + networks/*/configs), không clone cả repo 322 MB."""
-    tree = json.loads(get("https://api.github.com/repos/batfish/batfish/git/trees/master?recursive=1"))
-    paths = [t["path"] for t in tree["tree"] if t["type"] == "blob" and
-             ("/testconfigs/" in t["path"] or (t["path"].startswith("networks/") and "/configs/" in t["path"]))]
+    try:
+        tree = json.loads(get("https://api.github.com/repos/batfish/batfish/git/trees/master?recursive=1"))
+    except Exception as e:   # thường là HTTP 403 hết lượt API -> dùng git
+        log(f"   batfish: API GitHub lỗi ({e}) -> chuyển sang git sparse clone")
+        return tai_batfish_git(dest)
+    paths = [t["path"] for t in tree["tree"] if t["type"] == "blob" and _la_cfg_batfish(t["path"])]
     log(f"   batfish: {len(paths)} file cấu hình")
 
     def one(p):
