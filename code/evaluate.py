@@ -67,6 +67,7 @@ def main():
     ap.add_argument("--prevalence", type=float, default=0.10, help="tỉ lệ TP GIẢ ĐỊNH để quy đổi precision (minh hoạ)")
     ap.add_argument("--boot", type=int, default=1000)
     ap.add_argument("--exclude-holdout-train", action="store_true")
+    ap.add_argument("--ket-hop", action="store_true", help="(C3) thêm phương pháp kết hợp DL + B2 (trung bình xác suất / trung bình hạng)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -93,8 +94,8 @@ def main():
     vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=2, max_features=200000, sublinear_tf=True)
     Xtr = vec.fit_transform(win_text(tr))
     lr2 = LogisticRegression(class_weight="balanced", max_iter=3000, C=4.0).fit(Xtr, ytr)
-    results.append(report("B2 TF-IDF ký tự + hồi quy logistic (ML cổ điển)", lr2.predict_proba(vec.transform(win_text(va)))[:, 1], yva,
-                          lr2.predict_proba(vec.transform(win_text(te)))[:, 1], yte, a.prevalence, a.boot))
+    s2_va, s2_te = lr2.predict_proba(vec.transform(win_text(va)))[:, 1], lr2.predict_proba(vec.transform(win_text(te)))[:, 1]
+    results.append(report("B2 TF-IDF ký tự + hồi quy logistic (ML cổ điển)", s2_va, yva, s2_te, yte, a.prevalence, a.boot))
 
     # DL
     model, tok, cfg = load_model(a.ckpt, device)
@@ -103,6 +104,17 @@ def main():
     s_va, _, _ = predict(model, mk(va), device)
     s_te, _, ids_te = predict(model, mk(te), device)
     results.append(report(f"DL HybridMIL ({Path(cfg['encoder']).name})", s_va, yva, s_te, yte, a.prevalence, a.boot))
+
+    if a.ket_hop:   # (C3) kết hợp DL với B2, không học thêm tham số nào trên val (val chỉ dùng chọn ngưỡng)
+        results.append(report("C3 DL + B2: trung bình xác suất", (s_va + s2_va) / 2, yva, (s_te + s2_te) / 2, yte,
+                              a.prevalence, a.boot))
+
+        def hang(ref, x):   # hạng theo phân phối điểm trên VAL của chính phương pháp đó (ECDF), đưa hai thang điểm về [0,1]
+            ref = np.sort(ref)
+            return np.searchsorted(ref, x, side="right") / len(ref)
+        results.append(report("C3 DL + B2: trung bình hạng (ECDF trên val)",
+                              (hang(s_va, s_va) + hang(s2_va, s2_va)) / 2, yva,
+                              (hang(s_va, s_te) + hang(s2_va, s2_te)) / 2, yte, a.prevalence, a.boot))
 
     # TP bị sót trên test (để người xem lại)
     t100 = M.thr_for_recall(s_va, yva, 1.0)

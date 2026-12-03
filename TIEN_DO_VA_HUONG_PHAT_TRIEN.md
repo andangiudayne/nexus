@@ -403,6 +403,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **Phần 4:** thêm cờ `--prowl/--issue/--buoc-gd1`; chạy giai đoạn 1 với toàn bộ Prowl (484.906 mẫu train, 20.000 bước, 59 phút). Trên cùng test với A1: DL PR-AUC 0,994, giảm 96,8% FP nhưng sót 3 TP, nên không giữ làm mặc định.
 - **C1 (DAPT):** MLM 2.000 bước trên 20 nghìn đoạn văn bản công khai không nhãn (chỉ split train). DL PR-AUC 0,991 nhưng sót 1 TP, giảm 57,8% FP, nên không giữ.
 - **C2 (RQ4):** so sánh 5 backbone trên GPU. mmBERT-base tốt nhất (PR-AUC 0,997, giảm 98,2% FP) nhưng mọi backbone đều sót ít nhất 1 TP, và đều sót cùng TP có nhãn đáng ngờ.
+- **C3:** thêm phương pháp kết hợp DL + TF-IDF vào `evaluate.py` (cờ `--ket-hop`). Trung bình xác suất cho 0 TP sót, giảm 93,2% FP trên test mốc, nên giữ.
 
 ---
 
@@ -559,6 +560,20 @@ Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test
 - Backbone lớn hơn cho PR-AUC cao hơn (mmBERT-base tốt nhất: 0,997, giảm 98,2% FP) nhưng **không backbone nào đạt 0 TP sót**.
 - Cả 5 backbone đều sót cùng TP `pub-001089` (nhãn đáng ngờ, mục A1), và 3/5 sót `pub-008988` (bằng chứng bị mất do cách cắt cửa sổ, xem C5). Nút thắt nằm ở dữ liệu và cách cắt cửa sổ, không ở backbone.
 - Chưa thử backbone lớn với cửa sổ v2 (C5).
+
+**C3. Kết hợp DL với TF-IDF** (`evaluate.py --ket-hop`). Không học thêm tham số nào trên val; val chỉ dùng để chọn ngưỡng.
+- *Trung bình xác suất*: (P_DL + P_B2) / 2.
+- *Trung bình hạng*: mỗi điểm đổi thành hạng theo phân phối điểm trên val của chính phương pháp đó (ECDF), rồi lấy trung bình.
+
+| Trên test `pub_v2_n12000` | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| DL (A1) | 0,987 | 1 | 92,5 |
+| B2 TF-IDF | 0,998 | 1 | 92,7 |
+| **C3 trung bình xác suất** | **1,000** | **0** | **93,2** |
+| C3 trung bình hạng | 0,998 | 1 | 97,7 |
+
+- **Giữ** C3 trung bình xác suất (cờ `--ket-hop`): đây là cấu hình đầu tiên đạt 0 TP sót và giảm FP tốt hơn mốc.
+- Lặp lại với 2 seed khác của DL (C6): C3 trung bình xác suất cho 92,2% (1 TP sót) và 95,6% (1 TP sót). Vậy C3 ổn định hơn DL đơn lẻ, nhưng chưa đủ để luôn 0 TP sót. Muốn ổn định thì cần thêm cửa sổ v2 (C5).
 
 ### 10.2 Bài học
 
