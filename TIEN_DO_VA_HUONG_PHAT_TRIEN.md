@@ -404,6 +404,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C1 (DAPT):** MLM 2.000 bước trên 20 nghìn đoạn văn bản công khai không nhãn (chỉ split train). DL PR-AUC 0,991 nhưng sót 1 TP, giảm 57,8% FP, nên không giữ.
 - **C2 (RQ4):** so sánh 5 backbone trên GPU. mmBERT-base tốt nhất (PR-AUC 0,997, giảm 98,2% FP) nhưng mọi backbone đều sót ít nhất 1 TP, và đều sót cùng TP có nhãn đáng ngờ.
 - **C3:** thêm phương pháp kết hợp DL + TF-IDF vào `evaluate.py` (cờ `--ket-hop`). Trung bình xác suất cho 0 TP sót, giảm 93,2% FP trên test mốc, nên giữ.
+- **C4:** khai thác 2.000 FP khó từ một kho FP mới (chỉ nguồn split train) rồi huấn luyện lại. PR-AUC 0,993 nhưng sót 1 TP, giảm 44,9% FP, nên không giữ.
 
 ---
 
@@ -574,6 +575,19 @@ Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test
 
 - **Giữ** C3 trung bình xác suất (cờ `--ket-hop`): đây là cấu hình đầu tiên đạt 0 TP sót và giảm FP tốt hơn mốc.
 - Lặp lại với 2 seed khác của DL (C6): C3 trung bình xác suất cho 92,2% (1 TP sót) và 95,6% (1 TP sót). Vậy C3 ổn định hơn DL đơn lẻ, nhưng chưa đủ để luôn 0 TP sót. Muốn ổn định thì cần thêm cửa sổ v2 (C5).
+
+**C4. Hard-negative mining** (`code/hard_negative.py`):
+1. Dựng kho 40.000 incident chỉ có FP (`build_public_bench.py --pos 0 --seed 777`) và chỉ lấy phần train: 28.025 FP, nguồn thuộc split train.
+2. Dùng model A1 chấm điểm kho: 2.012 FP vượt ngưỡng val. Lấy 2.000 FP điểm cao nhất, trong đó `tai_lieu_lenh` chiếm 64% (cả kho chỉ có 39%).
+3. Huấn luyện lại giai đoạn 2 trên train mốc cộng 2.000 FP khó này (`runs/c4_hard_negative`).
+
+| Trên test mốc | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| DL (A1) | 0,987 | 1 | 92,5 |
+| DL (C4) | 0,993 | 1 | 44,9 |
+| C3 với DL (C4) | 0,998 | 1 | 94,2 |
+
+- **Không giữ.** PR-AUC tăng, nhưng ngưỡng val bị một TP yếu kéo xuống 0,004, nên giảm FP chỉ còn 44,9% và vẫn sót 1 TP. Thêm FP khó không chữa được vấn đề, vì vấn đề nằm ở các TP điểm thấp.
 
 ### 10.2 Bài học
 
