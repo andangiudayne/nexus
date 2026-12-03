@@ -49,14 +49,51 @@ def split_of(key, test_frac=0.15, val_frac=0.15):
 
 
 # ------------------------------------------------------------------ nguồn
-def load_configs():
-    """File cấu hình thật/giả lập công khai: NetConfigQA2.1, batfish (testconfigs + networks), netpilot, netconan."""
+NGUON_CFG_DA_HANG = ["cfg_netutils", "cfg_hier_config", "cfg_napalm", "cfg_napalm_huawei_vrp", "cfg_ensp_lab", "cfg_containerlab"]
+
+_HANG_PATH = [  # (mẫu trong đường dẫn, hãng) — thứ tự quan trọng: mẫu cụ thể trước
+    (r"huawei|vrp|ensp", "huawei"), (r"mikrotik|routeros|\.rsc$", "mikrotik"), (r"nokia|sros|srlinux|\bsrl|sr-sim", "nokia"),
+    (r"junos|juniper|vjunos|vmx|vsrx|srx", "juniper"), (r"arista|\beos\b|ceos|arcos", "arista"),
+    (r"fortinet|fortios|fortigate", "fortinet"), (r"paloalto|panos|palo_alto", "paloalto"), (r"aruba|aoscx", "aruba"),
+    (r"procurve|comware|\bhp_", "hp"), (r"vyos", "vyos"), (r"ruckus|fastiron", "ruckus"), (r"cumulus", "cumulus"),
+    (r"sonic", "sonic"), (r"\bf5\b|bigip|big-ip", "f5"), (r"\basa\b|cisco_asa", "cisco_asa"), (r"nxos|nx-os", "cisco_nxos"),
+    (r"iosxr|ios_xr|cisco_xr|xrd|xrv", "cisco_xr"), (r"\bfrr\b|frrouting", "frr"), (r"adva", "adva"),
+    (r"\bios\b|cisco_ios|iosv|csr1000|cat9k", "cisco_ios"),
+]
+_HANG_NOI_DUNG = [
+    (r"(?m)^\s*sysname\s+\S+", "huawei"), (r"(?m)^/(?:interface|ip|system)\b", "mikrotik"),
+    (r"(?m)^\s*(?:set\s+system\s+host-name|system\s*\{)", "juniper"), (r"(?m)^\s*configure\s*$[\s\S]*exit all", "nokia"),
+    (r"(?m)^config\s+system\s+\w+", "fortinet"), (r"(?m)^\s*set\s+deviceconfig\b", "paloalto"), (r"(?m)^ltm\s+\w+", "f5"),
+    (r"ASA Version", "cisco_asa"), (r"(?m)^\s*feature\s+\w+|NX-OS", "cisco_nxos"), (r"IOS XR", "cisco_xr"),
+    (r"(?m)^\s*(?:hostname|interface\s+(?:Gigabit|FastEthernet|TenGig|Ethernet|Loopback|Vlan))", "cisco_ios"),
+]
+
+
+def hang_cua(rel, text):
+    """Đoán hãng của một file cấu hình: theo đường dẫn trước, rồi theo nội dung (chỉ để THỐNG KÊ, không ảnh hưởng nhãn)."""
+    p = rel.lower()
+    for rx, h in _HANG_PATH:
+        if re.search(rx, p):
+            return h
+    for rx, h in _HANG_NOI_DUNG:
+        if re.search(rx, text[:20000]):
+            return h
+    return "khac"
+
+
+def load_configs(da_hang=False):
+    """File cấu hình thật/giả lập công khai: NetConfigQA2.1, batfish (testconfigs + networks), netpilot, netconan.
+    da_hang=True (B2, cờ --cfg-da-hang): thêm cấu hình đa hãng từ test fixture/lab công khai (NGUON_CFG_DA_HANG)."""
     files = []
     files += glob.glob(str(RAW / "netconfigqa21" / "labs" / "*" / "configs" / "*"))
     files += [f for f in glob.glob(str(RAW / "batfish_configs" / "**" / "*"), recursive=True) if Path(f).is_file()]
     for ext in ("cfg", "conf", "partial", "rsc", "txt"):
         files += glob.glob(str(RAW / "netpilot_labs" / "**" / f"*.{ext}"), recursive=True)
     files += glob.glob(str(RAW / "netconan" / "**" / "sample-netconan-config.cfg"), recursive=True)
+    if da_hang:
+        for ten in NGUON_CFG_DA_HANG:
+            files += sorted(f for f in glob.glob(str(RAW / ten / "**" / "*"), recursive=True)
+                            if Path(f).is_file() and not Path(f).name.upper().startswith(("LICENSE", "LICENCE", "COPYING")))
     out = []
     for f in files:
         p = Path(f)
@@ -69,7 +106,7 @@ def load_configs():
         fam = rel.split("/")[0]
         # LabD của NetConfigQA để riêng cho test (kiểm tra tổng quát hoá sang topology chưa thấy)
         sp = "test" if "/LabD/" in rel else split_of("cfg:" + rel)
-        out.append({"path": rel, "family": fam, "text": t, "split": sp})
+        out.append({"path": rel, "family": fam, "text": t, "split": sp, "hang": hang_cua(rel, t)})
     return out
 
 
@@ -374,12 +411,14 @@ def main():
     ap.add_argument("--fp-cfg-ngan", type=float, default=0.0, metavar="TY_LE",
                     help="(B1) thêm loại FP 'cfg_ngan_khong_bi_mat': đoạn 3–9 dòng cấu hình công khai chỉ có dòng định danh, "
                          "không bí mật (FP theo nhãn v2), với tỉ lệ này trong các FP; 0 = tắt")
+    ap.add_argument("--cfg-da-hang", action="store_true",
+                    help="(B2) thêm cấu hình đa hãng công khai (netutils, hier_config, napalm, napalm-huawei-vrp, ensp-lab, containerlab)")
     a = ap.parse_args()
     rng = random.Random(a.seed)
     rules = C.load_rules()
     rules_base = [r for r in rules if r[1] == "base"]
 
-    configs = load_configs()
+    configs = load_configs(da_hang=a.cfg_da_hang)
     cli_rows = load_cli_rows()
     sessions = load_sessions()
     neg_gens = S.NEGATIVE_GENS
@@ -519,6 +558,21 @@ def main():
                  "tp": {sp: sum(r["label"] for r in v) for sp, v in out.items()},
                  "chi_tiet": dict(sorted(stats.items())), "regex_khop_theo_nhan": dict(sorted(rule_rate.items()))}
     (od / "stats.json").write_text(json.dumps(stats_out, ensure_ascii=False, indent=2), encoding="utf-8")
+    # thống kê theo hãng (file riêng, không đổi train/val/test/stats): số file, số file có khớp luật, số incident TP dùng file đó
+    hang_of = {"cfg:" + c["path"]: c["hang"] for c in configs}
+    tk = {}
+    for c in configs:
+        d = tk.setdefault(c["hang"], {"so_file": 0, "file_khop_luat": 0, "incident_TP": 0})
+        d["so_file"] += 1
+        d["file_khop_luat"] += int(bool(c.get("_hits")) or bool(hit_lines(c, rules_base)))
+    for rows in out.values():
+        for r in rows:
+            g = r["group"].split("|")[0]
+            if r["label"] == 1 and g in hang_of:
+                tk[hang_of[g]]["incident_TP"] += 1
+    tk = dict(sorted(tk.items(), key=lambda kv: -kv[1]["file_khop_luat"]))
+    (od / "thong_ke_hang.json").write_text(json.dumps(tk, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("[i] file cấu hình có khớp luật theo hãng:", {h: v["file_khop_luat"] for h, v in tk.items()})
     print(json.dumps({k: stats_out[k] for k in ("so_luong", "tp")}, ensure_ascii=False))
     print(f"[i] Ghi vào {od}")
 

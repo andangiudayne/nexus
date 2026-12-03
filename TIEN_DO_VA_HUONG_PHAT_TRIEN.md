@@ -67,6 +67,12 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 | 12 | `synthetic_sensitive_code` | HF [nisaefendioglu/synthetic-sensitive-data-in-source-code-n300](https://huggingface.co/datasets/nisaefendioglu/synthetic-sensitive-data-in-source-code-n300) | 300 đoạn code/config có secret + bộ hard negative | 0,9 MB | MIT | Kiểm thử nhanh |
 | 13 | `telecom_intent_config` | HF [nraptisss/telecom-intent-config-sft-10k](https://huggingface.co/datasets/nraptisss/telecom-intent-config-sft-10k) | 10.000 cặp ý định → cấu hình mạng (JSON) | 15 MB | Apache-2.0 | Nội dung FP khó `y_dinh_cau_hinh` và khung ticket cho TP (B1, cờ `--fp-y-dinh`) |
 | 14 | `zenodo_esem2025_secretbench_llm` | Zenodo [10.5281/zenodo.15273217](https://doi.org/10.5281/zenodo.15273217) | Mã nguồn fine-tune LLM trên SecretBench (bài ESEM 2025) | 4,8 MB | CC BY 4.0 | Tham khảo |
+| 15 | `cfg_netutils` | GitHub [networktocode/netutils](https://github.com/networktocode/netutils) (`tests/unit/mock/config`) | ~220 file cấu hình mẫu nhiều hãng (Cisco, Juniper, Arista, Huawei, Nokia, Palo Alto, Fortinet…) | 2,4 MB | Apache-2.0 | Nội dung TP (B2) |
+| 16 | `cfg_hier_config` | GitHub [netdevops/hier_config](https://github.com/netdevops/hier_config) (`testdata/cases`) | ~245 file running/intended config của 14 nền tảng (có `huawei_vrp`, `nokia_srl`, `vyos`…) | < 0,1 MB | MIT | Nội dung TP (B2) |
+| 17 | `cfg_napalm` | GitHub [napalm-automation/napalm](https://github.com/napalm-automation/napalm) (`mocked_data/test_get_config*`) | 24 file running/startup config (IOS, IOS-XR, NX-OS, EOS, Junos) | 0,1 MB | Apache-2.0 | Nội dung TP (B2) |
+| 18 | `cfg_napalm_huawei_vrp` | GitHub [napalm-automation-community/napalm-huawei-vrp](https://github.com/napalm-automation-community/napalm-huawei-vrp) | Cấu hình Huawei VRP5 mẫu (`display current-configuration`) | < 0,1 MB | Apache-2.0 | Nội dung TP (B2) |
+| 19 | `cfg_ensp_lab` | GitHub [dashen491/ensp-lab](https://github.com/dashen491/ensp-lab) | 18 file `.cfg` lab Huawei eNSP | < 0,1 MB | MIT | Nội dung TP (B2) |
+| 20 | `cfg_containerlab` | GitHub [srl-labs/containerlab](https://github.com/srl-labs/containerlab) (`lab-examples`) | ~35 file cấu hình lab (Nokia SR Linux/SR OS, FRR, Arista, XRd…) | < 0,1 MB | BSD-3-Clause | Nội dung TP (B2) |
 
 **Tổng dữ liệu:** khoảng **340 MB**. Cộng thêm **6 model** (khoảng 1,6 GB, chỉ `.safetensors`):
 
@@ -296,6 +302,7 @@ python chay_tat_ca.py           # chạy chuẩn
 | `--bo-qua-tai` | tắt | Bỏ bước tải khi đã có dữ liệu |
 | `--ten` | trống | Tên thí nghiệm, thêm vào tên thư mục benchmark và giai đoạn 2 (ví dụ `--ten b1` → `pub_v2_n12000_b1`, `runs/gd2_…_v2_n12000_b1`) |
 | `--fp-y-dinh`, `--fp-cfg-ngan` | 0 (tắt) | (B1) Tỉ lệ 2 loại FP khó mới trong các FP, ví dụ `0.2` |
+| `--cfg-da-hang` | tắt | (B2) Thêm cấu hình đa hãng công khai (nguồn 15–20) |
 
 Đầu ra: `data/processed/pub_v2_n3000/`, `runs/gd1_<backbone>/`, `runs/gd2_<backbone>_v2_n3000/danh_gia/BANG_KET_QUA.md`. Thư mục checkpoint có tên backbone, nên đổi backbone sẽ không dùng nhầm checkpoint cũ.
 
@@ -388,6 +395,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **A1:** chạy `--day-du` lần đầu, không lỗi, mất 23,5 phút trên GPU. Kết quả ở mục 10.1: DL đạt PR-AUC 0,987 và giảm 92,5% FP nhưng sót 1 TP (nhãn của TP này đáng ngờ, xem C5).
 - Sửa lỗi chạy thử: transformers 5.25 tự tải "hub kernel" từ Hugging Face mỗi lần gọi `model.train()`, và bị lỗi HTTP 429 khi chạy hai thí nghiệm song song. Đã tắt (`USE_HUB_KERNELS=NO`). Không có mã kernel nào đã được tải về; tắt xong, giai đoạn 2 nhanh gấp đôi (0,2 giây/bước) với cùng giá trị loss.
 - **B1:** thêm 2 loại FP khó từ tài liệu thật, sau cờ `--fp-y-dinh`, `--fp-cfg-ngan`: ý định→cấu hình (telecom) và đoạn cấu hình công khai ngắn không có bí mật. B2 (TF-IDF) giảm từ PR-AUC 0,998 xuống 0,980 (mục 10.1). `chay_tat_ca.py` có thêm `--ten` để mỗi thí nghiệm dùng thư mục benchmark/run riêng.
+- **B2:** thêm 6 nguồn cấu hình đa hãng công khai (Apache-2.0/MIT/BSD-3), sau cờ `--cfg-da-hang`. Số file cấu hình có khớp luật tăng từ 1.597 lên 1.849 (+16%), có thống kê theo hãng (`thong_ke_hang.json`). Huawei thật tăng từ 0 lên 22 file. Fortinet/MikroTik có file nhưng bộ luật không bắt được.
 
 ---
 
@@ -440,6 +448,31 @@ Kết quả đầy đủ (12.000 incident, cùng seed và cùng checkpoint giai 
 - Trên benchmark B1, DL nhỉnh hơn B2 về PR-AUC (0,984 so với 0,980), nhưng cả hai vẫn sót 3 TP trên test.
 - Cả 3 TP bị DL sót đều là file test parser của batfish có nhãn đáng ngờ, ví dụ `set snmp community COMMUNITY` (giá trị chỉ là chữ mẫu) hay `snmp-server community public`. Xem C5.
 - Đánh giá chéo: model học trên B1, chấm trên val/test của **mốc A1**, cho PR-AUC 0,992 (A1: 0,987) và **0 TP sót**, nhưng chỉ giảm 17,4% FP, vì ngưỡng chọn trên val A1 bị TP điểm thấp nhất kéo xuống (`danh_gia_tren_moc/`).
+
+#### B2. Cấu hình đa hãng thật (`--cfg-da-hang`)
+
+Thêm 6 nguồn cấu hình từ test fixture và lab công khai, đều có license cho phép (bảng nguồn 15–20, mục 2.1). Script tải **chỉ giải nén file cấu hình**, không lấy `*.py`. Hãng được đoán theo đường dẫn rồi theo nội dung (hàm `hang_cua`, chỉ dùng để thống kê, ghi vào `thong_ke_hang.json`).
+
+| | Mốc (A1) | B2 |
+|---|---|---|
+| File cấu hình (≥ 60 byte) | 1.922 | 2.360 |
+| **File có khớp luật** | **1.597** | **1.849 (+16%)** |
+| Huawei có khớp luật | 0 | 22 |
+| Số hãng có file khớp luật | 11 (kể cả "khác") | 18 |
+| Incident TP từ cấu hình công khai (12.000) | 580 | 646 |
+
+File có khớp luật theo hãng (B2): juniper 558, cisco_ios 472, cisco_nxos 168, arista 149, cisco_xr 112, f5 78, cisco_asa 72, nokia 69 (mốc: 30), paloalto 47, cumulus 30, khác 30, huawei 22, vyos 14, hp 10, aruba 7, frr 5, adva 3, ruckus 3. File fortinet (67) và mikrotik (27) **không khớp luật nào**: bộ 25 luật chưa có cú pháp của hai hãng này.
+
+Kết quả (12.000 incident, `runs/gd2_ettin-encoder-32m_v2_n12000_b2`). Benchmark B2: train 8.476 (TP 1.597) / val 1.604 (TP 245) / test 1.920 (TP 267).
+
+| Phương pháp | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| B1 vector luật | 0,938 | 0 | 10,1 |
+| B2 TF-IDF | 0,998 | 1 | 96,5 |
+| DL HybridMIL | 0,993 | 2 | 84,8 |
+
+- **Tiêu chí "xong":** số file có khớp luật tăng 16% (1.597 → 1.849), đã có thống kê theo hãng. Nguồn Huawei công khai có license rõ ràng vẫn rất ít: chỉ 22 file. Tìm trên GitHub, phần lớn repo lab Huawei (eNSP) không ghi license.
+- Đánh giá chéo trên val/test của mốc A1: PR-AUC 0,989, sót 1 TP, giảm 54,6% FP.
 
 ### 10.2 Bài học
 

@@ -108,6 +108,7 @@ def main():
     ap.add_argument("--ten", default="", help="tên thí nghiệm, thêm vào tên benchmark và thư mục giai đoạn 2 (ví dụ b1)")
     ap.add_argument("--fp-y-dinh", type=float, default=0.0, help="(B1) tỉ lệ FP ý định->cấu hình từ telecom_intent_config")
     ap.add_argument("--fp-cfg-ngan", type=float, default=0.0, help="(B1) tỉ lệ FP đoạn cấu hình công khai ngắn không bí mật")
+    ap.add_argument("--cfg-da-hang", action="store_true", help="(B2) thêm cấu hình đa hãng công khai vào benchmark")
     a = ap.parse_args()
     kiem_tra_thu_vien()
 
@@ -153,6 +154,8 @@ def main():
             args += ["--fp-y-dinh", a.fp_y_dinh]
         if a.fp_cfg_ngan > 0:
             args += ["--fp-cfg-ngan", a.fp_cfg_ngan]
+        if a.cfg_da_hang:
+            args.append("--cfg-da-hang")
         chay(f"3/6 Dựng benchmark {a.n} incident (nhãn {a.nhan})", args, isolated=True)
 
     # 4–6. Huấn luyện + đánh giá cho từng backbone

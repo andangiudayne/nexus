@@ -68,6 +68,17 @@ GITHUB_ZIPS = [
     ("netpilot_labs",   "https://codeload.github.com/netpilot-labs/network-labs/zip/refs/heads/main", "BSD-3-Clause"),
 ]
 
+# (B2) cấu hình thiết bị đa hãng từ test fixture / lab công khai — CHỈ giải nén file cấu hình (không lấy *.py)
+GITHUB_ZIPS_CFG = [
+    # ten,                    url zip,                                                                           license,        mẫu đường dẫn giữ lại
+    ("cfg_netutils",          "https://codeload.github.com/networktocode/netutils/zip/refs/heads/develop",     "Apache-2.0",   ["*/tests/unit/mock/config/*.txt"]),
+    ("cfg_hier_config",       "https://codeload.github.com/netdevops/hier_config/zip/refs/heads/master",       "MIT",          ["*/testdata/cases/*.conf"]),
+    ("cfg_napalm",            "https://codeload.github.com/napalm-automation/napalm/zip/refs/heads/develop",   "Apache-2.0",   ["*/mocked_data/test_get_config*/*.txt"]),
+    ("cfg_napalm_huawei_vrp", "https://codeload.github.com/napalm-automation-community/napalm-huawei-vrp/zip/refs/heads/master", "Apache-2.0", ["*/mocked_data/test_get_config*/*config*.txt"]),
+    ("cfg_ensp_lab",          "https://codeload.github.com/dashen491/ensp-lab/zip/refs/heads/master",          "MIT",          ["*.cfg"]),
+    ("cfg_containerlab",      "https://codeload.github.com/srl-labs/containerlab/zip/refs/heads/main",         "BSD-3-Clause", ["*/lab-examples/*.cfg", "*/lab-examples/*.conf", "*/lab-examples/*.partial", "*/lab-examples/*.txt"]),
+]
+
 ZENODO = [
     ("zenodo_issue_reports_54k", "17430335", "CC BY 4.0"),   # Secret Leak Detection in Software Issue Reports (54.148 mẫu)
     ("zenodo_esem2025_secretbench_llm", "15273217", "CC BY 4.0"),  # code fine-tune LLM trên SecretBench
@@ -95,13 +106,21 @@ def tai_hf(repo_id, dest, allow, kind, revision=None):
         raise RuntimeError("không có file .safetensors (repo chỉ có pickle?) — xem HF_REVISION")
 
 
-def tai_zip(url, dest):
+def tai_zip(url, dest, chi_lay=None):
+    """Giải nén zip GitHub vào dest. chi_lay: danh sách mẫu fnmatch; có thì chỉ giữ file khớp mẫu (cùng LICENSE*)."""
+    from fnmatch import fnmatch
     data = get(url)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for m in z.infolist():
             name = m.filename
             # chống path traversal
             if name.startswith("/") or ".." in Path(name).parts:
+                continue
+            if chi_lay is not None and not m.is_dir():
+                la_license = len(Path(name).parts) == 2 and Path(name).name.upper().startswith(("LICENSE", "LICENCE", "COPYING"))
+                if not la_license and not any(fnmatch(name, p) for p in chi_lay):
+                    continue
+            if chi_lay is not None and m.is_dir():
                 continue
             z.extract(m, dest)
 
@@ -193,6 +212,8 @@ def main():
                      tai_batfish))
         for ten, url, lic in GITHUB_ZIPS:
             jobs.append((ten, RAW / ten, url, lic, lambda d, url=url: tai_zip(url, d)))
+        for ten, url, lic, mau in GITHUB_ZIPS_CFG:
+            jobs.append((ten, RAW / ten, url, lic, lambda d, url=url, mau=mau: tai_zip(url, d, mau)))
         for ten, rec, lic in ZENODO:
             jobs.append((ten, RAW / ten, f"https://doi.org/10.5281/zenodo.{rec}", lic,
                          lambda d, rec=rec: tai_zenodo(rec, d)))
