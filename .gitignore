@@ -1,0 +1,28 @@
+# Dữ liệu, model, kết quả chạy: lớn và/hoặc nhạy cảm -> không commit
+data/
+models/
+runs/
+
+# Thông tin nội bộ của đơn vị -> chỉ để trên máy
+code/regex_goc.txt
+code/noi_bo.local.json
+README_NOI_BO.md
+docs/01_BAO_CAO_NGHIEN_CUU.md
+docs/02_DANH_MUC_DATASET.md
+docs/03_DANH_MUC_MODEL.md
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Model/checkpoint lạc chỗ
+*.safetensors
+*.pt
+*.bin
+*.onnx
+
+# Phần dữ liệu thật: chỉ để trên máy, không bao giờ commit
+code/adapter_real.py
+code/noi_bo.example.json

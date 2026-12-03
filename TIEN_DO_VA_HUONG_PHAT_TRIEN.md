@@ -1,0 +1,451 @@
+# NEXUS 2026: Phân loại cảnh báo DLP thật/giả bằng deep learning
+
+Hướng dẫn đầy đủ: dữ liệu, bộ regex, cách chạy, tiến độ và hướng phát triển.
+
+*Cập nhật: 03/12/2026 (tuần 4). Tài liệu dành cho người tiếp tục đề tài.*
+
+> **Về dữ liệu.** Repo này **chỉ dùng dữ liệu và luật regex công khai** (Hugging Face, Zenodo, GitHub). Mọi con số trong tài liệu đều đo trên dữ liệu công khai.
+
+---
+
+## Mục lục
+
+1. [Bài toán](#1-bài-toán)
+2. [Dữ liệu công khai: lấy ở đâu, bao nhiêu](#2-dữ-liệu-công-khai-lấy-ở-đâu-bao-nhiêu)
+3. [Benchmark mô phỏng bài toán như thế nào](#3-benchmark-mô-phỏng-bài-toán-như-thế-nào)
+4. [Bộ regex công khai: dựng như thế nào](#4-bộ-regex-công-khai-dựng-như-thế-nào)
+5. [Dữ liệu có đủ rộng để nghiên cứu không?](#5-dữ-liệu-có-đủ-rộng-để-nghiên-cứu-không)
+6. [Kiến trúc model HybridMIL](#6-kiến-trúc-model-hybridmil)
+7. [Cấu trúc thư mục](#7-cấu-trúc-thư-mục)
+8. [Hướng dẫn chạy từng bước](#8-hướng-dẫn-chạy-từng-bước)
+9. [Nhật ký tiến độ](#9-nhật-ký-tiến-độ)
+10. [Kết quả hiện có và bài học](#10-kết-quả-hiện-có-và-bài-học)
+11. [Hướng phát triển](#11-hướng-phát-triển)
+12. [Thiết kế thí nghiệm](#12-thiết-kế-thí-nghiệm)
+13. [License, hạn chế và quy tắc làm việc](#13-license-hạn-chế-và-quy-tắc-làm-việc)
+
+---
+
+## 1. Bài toán
+
+Hệ thống chống rò rỉ dữ liệu (DLP) dựa trên **regex** quét mọi nội dung gửi ra ngoài: request HTTP tới các dịch vụ trợ lý AI, form web, email… Hễ thấy thứ gì **trông giống** dữ liệu nhạy cảm (cấu hình thiết bị mạng, mật khẩu đã băm, community SNMP, khóa chia sẻ trước…), hệ thống sinh ra một *incident*. Phần lớn incident là **báo động giả (FP)**: tài liệu hướng dẫn, template có placeholder, mã nguồn chứa regex, dữ liệu mẫu, nhiễu web.
+
+**Mục tiêu:** xây một model đặt **sau** hệ thống DLP (chế độ *shadow*), chấm điểm từng incident để xếp hàng đợi cho chuyên viên và tự đóng các FP chắc chắn. Ràng buộc cứng: **không được bỏ sót TP nào** (recall 100%).
+
+**Khó khăn chính:**
+
+| Đặc điểm | Hệ quả cho thiết kế |
+|---|---|
+| Lệch lớp nặng (TP chỉ vài %) | PR-AUC, focal loss, chọn ngưỡng theo recall |
+| Rất ít nhãn do người xác nhận | Học chuyển giao từ dữ liệu công khai, dùng thêm nhãn mềm |
+| Sót 1 TP coi như hỏng | Ngưỡng = mức cao nhất mà vẫn giữ 100% TP trên tập hiệu chỉnh |
+| Bằng chứng chỉ nằm trong vài trăm ký tự của một payload rất dài | Model chỉ đọc các **cửa sổ** quanh chuỗi khớp |
+| Payload có thể là JSON một dòng, có escape `\n`, nhiều ngôn ngữ | Giải escape trước khi quét; thử cả backbone đa ngữ |
+| Cùng một regex khớp cả TP lẫn FP | Vector luật không đủ, phải đọc **nội dung** |
+
+---
+
+## 2. Dữ liệu công khai: lấy ở đâu, bao nhiêu
+
+Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve.py`. Script ghi nguồn, license và dung lượng vào `data/MANIFEST_TAI_VE.json`, và **không tải file thực thi/pickle** (chỉ lấy `.safetensors`, `.parquet`, `.jsonl`, `.csv`, file cấu hình).
+
+### 2.1 Bảng nguồn
+
+| # | Tên thư mục (`data/raw/…`) | Trang nguồn | Nội dung, quy mô | Dung lượng | License | Dùng vào |
+|---|---|---|---|---|---|---|
+| 1 | `zenodo_issue_reports_54k` | Zenodo [10.5281/zenodo.17430335](https://doi.org/10.5281/zenodo.17430335), bài báo [arXiv 2410.23657](https://arxiv.org/abs/2410.23657) | **54.203** ứng viên do **761 regex** bắt trong GitHub issue, kèm ngữ cảnh và **nhãn người** (5.873 TP / 48.330 FP, khoảng 11% TP) | 128 MB | CC BY 4.0 | Giai đoạn 1: dùng 26.666 mẫu |
+| 2 | `prowl_secrets` | Hugging Face [Podric/prowl-secrets-corpus](https://huggingface.co/datasets/Podric/prowl-secrets-corpus) | **503.027** đoạn (code, Jira, Confluence, log, chat), 181.530 đoạn có secret; nhiều hard negative (hash, UUID, base64, git sha) | 72 MB | **CC BY-NC 4.0** | Giai đoạn 1: dùng 23.735 mẫu |
+| 3 | `egemma_synthetic` | HF [nekomimi-llc/egemma-pii-secrets-synthetic](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic) | Secret ẩn trong ngữ cảnh hội thoại của agent + 2.337 đoạn "trông giống secret nhưng không phải" | 6,3 MB | CC0 | Giai đoạn 1: dùng 16.274 mẫu |
+| 4 | `batfish_configs` | GitHub [batfish/batfish](https://github.com/batfish/batfish) (thư mục `testconfigs` và `networks/*/configs`) | **~1.700 file cấu hình đa hãng**: Cisco IOS/XR/ASA, Juniper, Arista, Palo Alto, Fortinet, F5, Cumulus… | 1,6 MB | Apache-2.0 | Nội dung TP |
+| 5 | `netconfigqa21` | HF [hbnunlp/NetConfigQA2.1](https://huggingface.co/datasets/hbnunlp/NetConfigQA2.1) | **100 file `.cfg` Cisco IOS đầy đủ** thuộc 4 topology (SP/DC), có `secret 5 $1$…` và BGP neighbor | 4,9 MB | **CC BY-ND 4.0** | Nội dung TP; topology LabD chỉ dùng cho test |
+| 6 | `netpilot_labs` | GitHub [netpilot-labs/network-labs](https://github.com/netpilot-labs/network-labs) | Cấu hình lab: Cisco IOS, vJunos, Arista, MikroTik, SONiC (183 file) | 1,8 MB | BSD-3 | Nội dung TP |
+| 7 | `netconan` | GitHub [intentionet/netconan](https://github.com/intentionet/netconan) | Công cụ ẩn danh cấu hình mạng; chứa bộ regex mật khẩu/community **gốc RANCID** và file mẫu | 0,4 MB | Apache-2.0 | **Nguồn của bộ regex** (mục 4); ẩn danh ví dụ thật nếu cần |
+| 8 | `claude_code_traces_mimo` | HF [choucsan/mimo-claude-code-traces-1k](https://huggingface.co/datasets/choucsan/mimo-claude-code-traces-1k) | ~1.000 session trợ lý AI lập trình (user/assistant/`tool_use`/`tool_result`) | 39 MB | MIT | "Vỏ" payload: dựng request JSON |
+| 9 | `claude_code_traces_fable5` | HF [AlinCiocan/fable-5-claude-code-traces](https://huggingface.co/datasets/AlinCiocan/fable-5-claude-code-traces) | 18 session dài cùng dạng | 48 MB | CC BY 4.0 | "Vỏ" payload |
+| 10 | `multivendor_cli` | HF [gesh75/multivendor-cli-commands](https://huggingface.co/datasets/gesh75/multivendor-cli-commands) | **70.006 lệnh CLI** của 17 hãng; 2.852 lệnh có từ khóa nhạy cảm (password/secret/community/key…) kèm placeholder | 0,9 MB | MIT | Nội dung FP "tài liệu lệnh mẫu" |
+| 11 | `um_dlp_benchmark` | HF [alibustami/UM-DLP-Public-Benchmarking-Dataset](https://huggingface.co/datasets/alibustami/UM-DLP-Public-Benchmarking-Dataset) | 1.343 bản ghi DLP (tài chính/PCI/PII), phân loại kiểu "từ khóa sai" / "ngữ cảnh đúng" | 0,5 MB | CC BY 4.0 | Tham khảo cách thiết kế hard negative |
+| 12 | `synthetic_sensitive_code` | HF [nisaefendioglu/synthetic-sensitive-data-in-source-code-n300](https://huggingface.co/datasets/nisaefendioglu/synthetic-sensitive-data-in-source-code-n300) | 300 đoạn code/config có secret + bộ hard negative | 0,9 MB | MIT | Kiểm thử nhanh |
+| 13 | `telecom_intent_config` | HF [nraptisss/telecom-intent-config-sft-10k](https://huggingface.co/datasets/nraptisss/telecom-intent-config-sft-10k) | 10.000 cặp ý định → cấu hình mạng (JSON) | 15 MB | Apache-2.0 | Đã tải, **chưa dùng** (dự kiến cho DAPT/FP khó) |
+| 14 | `zenodo_esem2025_secretbench_llm` | Zenodo [10.5281/zenodo.15273217](https://doi.org/10.5281/zenodo.15273217) | Mã nguồn fine-tune LLM trên SecretBench (bài ESEM 2025) | 4,8 MB | CC BY 4.0 | Tham khảo |
+
+**Tổng dữ liệu:** khoảng **340 MB**. Cộng thêm **6 model** (khoảng 1,6 GB, chỉ `.safetensors`):
+
+| Model | Nguồn (Hugging Face) | Vai trò |
+|---|---|---|
+| ettin-encoder-32m | `jhu-clsp/ettin-encoder-32m` | Backbone chính (nhanh trên CPU) |
+| mmBERT-small | `jhu-clsp/mmBERT-small` | Backbone đa ngữ, có tiếng Việt |
+| prowl-secret-encoder | `Podric/prowl-secret-encoder` | Backbone đã biết phát hiện secret (CC BY-NC) |
+| cbx-secrets-detector-32M | `CobuildX-AI/cbx-secrets-detector-32M` | Baseline / ý kiến thứ hai |
+| credential-line-32m | `zaindanaharper/credential-line-32m` | Baseline mức dòng |
+| dlp-tier2-en-electra | `querypieai/dlp-tier2-en-electra-auto-f2` | Baseline kiến trúc "regex → model xét lại" |
+
+### 2.2 Nguồn biết nhưng chưa tải (để mở rộng)
+
+| Nguồn | Quy mô | Vì sao chưa tải |
+|---|---|---|
+| SecretBench ([GitHub setu1421/SecretBench](https://github.com/setu1421/SecretBench)) | 97.479 ứng viên regex, 15.084 TP, nhãn tay | Dữ liệu nằm trên Google BigQuery, cần tài khoản Google Cloud |
+| Samsung CredData ([GitHub Samsung/CredData](https://github.com/Samsung/CredData)) | 73.842 dòng có nhãn | Phải chạy script tải ~300 repo (nhiều giờ) |
+| misc-merged-claude-code-traces-v1 (HF `nlile/...`) | 32.133 request | License chưa ghi rõ, 1,2 GB |
+| SWE-agent trajectories (HF `nebius/SWE-agent-trajectories`) | 80.036 trajectory agent | 1,1 GB, chỉ cần khi muốn thêm "vỏ" payload |
+| Microsoft GUIDE (Kaggle) | ~1 triệu incident SOC có nhãn TP/BP/FP | Dạng bảng, không có văn bản; chỉ để trích dẫn |
+
+### 2.3 Từ nguồn thô đến dữ liệu huấn luyện
+
+| Bộ dữ liệu xử lý | Script | Dựng từ | Quy mô |
+|---|---|---|---|
+| `data/processed/aux_gd1` (giai đoạn 1) | `code/build_aux.py` | Nguồn 1, 2, 3 | 54.407 train / 7.416 val / 4.852 test |
+| `data/processed/pub` (benchmark NexusLeak-Pub, giai đoạn 2) | `code/build_public_bench.py` | Nguồn 4–10 + bộ sinh `code/sinh_du_lieu.py` | **Tùy chọn `--n`** (xem dưới) |
+
+**Không bắt buộc 12.000 incident.** Số incident chỉ là tham số `--n`; thứ thật sự quan trọng là các *nguồn* ở bảng trên. Benchmark được ghép từ các nguồn đó, nên dựng to hay nhỏ đều cùng dạng. Gợi ý:
+
+| Mục đích | `--n` | Số TP xấp xỉ | Thời gian 1 epoch (CPU) |
+|---|---|---|---|
+| Thử nhanh code | 600 | ~100 | ~1 phút |
+| **Làm thí nghiệm hằng tuần (khuyên dùng)** | **3.000** | ~450 | ~4–5 phút |
+| Kết quả cuối để báo cáo | 6.000–12.000 | ~900–1.800 | ~9–17 phút |
+
+Lưu ý: tập val phải có đủ TP (ít nhất vài chục) thì ngưỡng mới ổn định. Với `--n 600`, val chỉ có khoảng 10 TP nên ngưỡng dao động mạnh.
+
+---
+
+## 3. Benchmark mô phỏng bài toán như thế nào
+
+Không có dataset công khai nào chứa sẵn cảnh báo DLP có nhãn TP/FP. Cách làm là **ghép từng thành phần** của một incident DLP từ một nguồn công khai:
+
+| Thành phần của incident | Nguồn công khai | Ghi chú |
+|---|---|---|
+| **"Vỏ" payload**: request JSON một dòng gửi tới dịch vụ trợ lý AI | Session trợ lý AI lập trình công khai (nguồn 8, 9), dựng lại thành body request | |
+| "Vỏ" payload: form web, chat UI, telemetry | Bộ sinh trong `build_public_bench.py` (web, chat UI, gateway LLM dạng OpenAI) | |
+| **Nội dung TP**: cấu hình thiết bị mạng có mật khẩu/hash/community/khóa | Cấu hình thật công khai (nguồn 4, 5, 6), với giá trị bí mật thay mới cùng định dạng; cấu hình Cisco/Huawei/Junos/snmpd do bộ sinh tạo; bảng kê thiết bị có IP nội bộ và mật khẩu | |
+| **Nội dung FP**: tài liệu hướng dẫn có lệnh mẫu, template, mã nguồn chứa regex, dữ liệu mẫu, nhiễu web | Lệnh CLI có placeholder (nguồn 10), bộ sinh FP khó (template Jinja/Ansible, code quét, SQL seed, CSS/HTTP/base64) | |
+| **Bộ luật regex** của hệ thống DLP | Bộ 25 regex công khai (mục 4), viết lại từ netconan/RANCID và các định dạng hash đã công bố | |
+| **Nhãn người** TP/FP trên ứng viên do regex bắt | Issue Reports 54k (nguồn 1): đúng dạng "regex bắt → người phân xử" | dùng cho giai đoạn 1 |
+| Nhãn tự động từ LLM | egemma (nguồn 3) có phần do LLM kiểm | hạn chế |
+| Payload dài | Payload công khai hiện chỉ vài KB | hạn chế, xem mục 5 |
+
+---
+
+## 4. Bộ regex công khai: dựng như thế nào
+
+File: `code/regex_cong_khai.txt`. Mỗi dòng một regex; dòng bắt đầu bằng `#` là chú thích; luật được đặt tên **G01…G25** theo thứ tự. `code/common.py → load_rules()` dùng bộ này **mặc định**.
+
+### 4.1 Quy trình dựng
+
+1. **Liệt kê loại nội dung cần bắt**, giữ đúng ý tưởng của bài toán: dòng đầu file cấu hình, các định dạng mật khẩu/hash, dòng cấu hình chứa bí mật, thông tin đăng nhập dạng khóa=giá trị, IP nội bộ.
+2. **Lấy mẫu từ nguồn công khai:**
+   - *Dòng cấu hình chứa bí mật* (G15, G17–G23): rút gọn từ `netconan/default_pwd_regexes.py`. File này gồm danh sách `default_pwd_line_regexes` và `default_com_line_regexes`, lấy từ bộ lọc mật khẩu của **RANCID**. Mình bỏ các nhóm `(?P<prefix>…)` dùng để thay thế, chỉ giữ phần nhận dạng, và gộp các mẫu cùng loại.
+   - *Định dạng hash* (G08–G14): theo đặc tả crypt chuẩn (`$1$`, `$2b$`, `$5$`, `$6$`), Cisco type 7/8/9, Juniper `$9$` (netconan `utils/juniper_secrets.py`), Huawei `%^%#…%^%#`. Đây đều là định dạng được công bố trong tài liệu hãng, passlib và hashcat.
+   - *Dòng đầu/định danh cấu hình* (G01–G07): chuỗi thiết bị tự in ra trong `show running-config` / `display current-configuration` / `show configuration | display set`.
+   - *G24*: kiểu luật "generic password" của các công cụ quét secret mã nguồn mở (gitleaks, detect-secrets).
+   - *G25*: dải IP nội bộ theo **RFC 1918** khi đứng sau `ip address`/`host`/`neighbor`/`peer`/`mgmt`.
+3. **Cố định 25 luật**, để vector luật có số chiều cố định. Đổi số luật thì phải huấn luyện lại.
+4. **Kiểm thử:** dựng benchmark 600 incident bằng bộ luật mới. Cả 25 luật đều bắt được nội dung, và gần như luật nào cũng khớp ở **cả TP lẫn FP** (ví dụ G18 `enable password/secret`: 28 lần ở TP, 231 lần ở FP). Như vậy benchmark vẫn giữ đúng tính chất cốt lõi: chỉ nhìn regex thì không phân biệt được thật/giả.
+
+### 4.2 Danh sách luật
+
+| Luật | Bắt cái gì | Nguồn |
+|---|---|---|
+| G01 | `! NVRAM config last updated` / `! Last configuration change` | Đầu ra Cisco IOS |
+| G02 | `Current configuration : N bytes` | Cisco IOS |
+| G03 | `Building configuration...` | Cisco IOS |
+| G04 | `sysname <tên>` | Huawei VRP |
+| G05 | `set version <phiên bản>` | Junos (dạng set) |
+| G06 | `hostname <tên>` | Cisco/Arista |
+| G07 | `set system host-name <tên>` | Junos |
+| G08 | `password/secret/key 7 <hex>` (Cisco type 7) | Định dạng công khai; netconan xử lý type 7 |
+| G09 | `$1$salt$hash` (md5crypt / Cisco type 5) | Đặc tả crypt |
+| G10 | `$8$…` / `$9$…` (Cisco type 8/9) | Tài liệu Cisco; hashcat 9200/9300 |
+| G11 | `$9$…` (Juniper) | netconan `juniper_secrets.py` |
+| G12 | `%^%#…%^%#`, `@%@%…%@%@` | Tài liệu Huawei VRP |
+| G13 | `$2a$/$2b$/$2y$` (bcrypt) | Đặc tả crypt |
+| G14 | `$5$` / `$6$` (sha-crypt) | Đặc tả crypt |
+| G15 | `snmp-server community <chuỗi>` | netconan / RANCID |
+| G16 | `rocommunity` / `rwcommunity` | Net-SNMP `snmpd.conf(5)` |
+| G17 | `set snmp community` / `snmp-agent community` | netconan (JUNOS) / Huawei |
+| G18 | `enable password/secret [n] <giá trị>` | netconan / RANCID |
+| G19 | `username … password/secret <giá trị>` | netconan / RANCID |
+| G20 | `tacacs/radius(-server) … key <giá trị>` | netconan / RANCID |
+| G21 | `neighbor <ip> password <giá trị>` | netconan / RANCID |
+| G22 | `pre-shared-key` / `isakmp key` | netconan / RANCID |
+| G23 | `authentication-key` / `message-digest-key N md5` | netconan / RANCID |
+| G24 | `password=…`, `pwd: …` | Kiểu luật của gitleaks / detect-secrets |
+| G25 | IP RFC 1918 sau `ip address`/`host`/`neighbor`/`peer`/`mgmt` | RFC 1918 |
+
+Ngoài 25 luật chính còn có các **regex nhiễu `NH_*`** trong `code/common.py`, ví dụ: CSS `nth-child`, header HTTP, base64 dài, markdown tài liệu, câu giải thích "enable password khi…". Chúng chỉ đưa vào vector luật như dấu hiệu FP, **không** sinh incident.
+
+**Quy tắc nhãn v2** (`--nhan-v2`) coi G01–G07 là luật "định danh cấu hình", không chứa bí mật. Một đoạn cấu hình chỉ được tính TP khi khớp ít nhất một luật G08–G25 với giá trị không phải placeholder, hoặc dài từ 10 dòng cấu hình trở lên. **Nếu đổi thứ tự luật, phải sửa `HEADER_RULES` trong `code/build_public_bench.py`.**
+
+### 4.3 Dùng bộ luật khác
+
+Muốn thử bộ luật khác, đặt file luật (cùng định dạng, 25 luật) rồi trỏ tới nó bằng biến môi trường:
+
+```powershell
+$env:NEXUS_REGEX = "D:\duong\dan\ngoai\repo\bo_luat_rieng.txt"
+```
+
+---
+
+## 5. Dữ liệu có đủ rộng để nghiên cứu không?
+
+**Trả lời ngắn:** đủ cho phần phương pháp (học trước, chọn kiến trúc, so sánh với baseline, ablation). **Không đủ** để kết luận về hiệu quả khi vận hành thật.
+
+| Khía cạnh | Đánh giá | Ghi chú |
+|---|---|---|
+| Số mẫu có nhãn cho giai đoạn 1 | ✅ Rất đủ | Hơn 557k mẫu có nhãn (nguồn 1–3), hiện mới dùng khoảng 67k |
+| Độ đa dạng "vỏ" payload | ✅ Đủ | Khoảng 1.000 session trợ lý AI, cùng web/chat/gateway |
+| Độ đa dạng nội dung TP | ⚠ Trung bình | Khoảng 1.900 file cấu hình, phần lớn là file test/lab; Cisco và Juniper nhiều, **Huawei thật ít** (chủ yếu từ bộ sinh) |
+| Độ đa dạng nội dung FP | ⚠ Trung bình | Lệnh CLI thật cùng 5 loại FP do bộ sinh tạo; FP ngoài đời đa dạng hơn |
+| Độ dài payload | ❌ Lệch | Payload công khai chỉ vài KB. Model đọc cửa sổ nên ít ảnh hưởng, nhưng số luật nhiễu khớp sẽ khác |
+| Độ khó | ❌ Còn dễ | Nhãn sinh theo quy tắc; TF-IDF đã đạt PR-AUC ~1,0 trên benchmark cũ |
+| Nhãn LLM | ❌ Chưa có nguồn công khai phù hợp | RQ2 cần tập có cả nhãn người và nhãn LLM |
+
+**Muốn mở rộng thì làm theo thứ tự này:**
+1. **Tăng độ khó FP:** thêm tài liệu kỹ thuật thật, ví dụ đoạn hướng dẫn cấu hình lấy từ `telecom_intent_config` (đã tải) và các trang tài liệu hãng có lệnh mẫu.
+2. **Tăng nội dung TP Huawei thật:** tìm thêm file cấu hình lab Huawei VRP công khai trên GitHub (lọc license cho phép).
+3. **Giai đoạn 1 lớn hơn:** SecretBench (cần BigQuery), CredData (chạy script tải).
+4. **Payload dài hơn:** ghép nhiều lượt session, hoặc dùng SWE-agent trajectories để chèn nội dung vào payload dài.
+
+---
+
+## 6. Kiến trúc model HybridMIL
+
+```
+payload thô ──25 luật + regex nhiễu─────► vector luật ───────────────────────────┐
+     │                                                                          │
+     └─ giải escape JSON ─► K cửa sổ ±256 ký tự quanh chuỗi khớp (đánh dấu ⟦ ⟧) │
+                              │                                                 │
+                    Transformer encoder (ettin-32m / mmBERT-small / prowl)      │
+                              │ + embedding "luật nào sinh ra cửa sổ"           │
+                    MIL: gated-attention ⊕ max-pool ──► điểm từng cửa sổ (để giải thích)
+                              │                                                 │
+                              └──────────── nối ◄── MLP(vector luật) ◄──────────┘
+                                             ◄── embedding đích gửi (host)
+                                             ▼
+                                       P(TP) của incident
+```
+
+- **Multiple-Instance Learning:** mỗi incident là một "túi" gồm nhiều cửa sổ. Chỉ cần một cửa sổ chứa bí mật thật là incident thành TP. Trọng số attention cho biết cửa sổ nào quyết định, dùng để giải thích cho chuyên viên.
+- **Huấn luyện 3 giai đoạn:** (1) học "chuỗi bí mật thật hay giả" trên nguồn 1–3; (2) học hình dạng incident trên benchmark NexusLeak-Pub; (3) tùy chọn: tinh chỉnh trên dữ liệu có nhãn của nơi triển khai (không nằm trong repo). DAPT (MLM trên văn bản không nhãn) là bước tùy chọn.
+- **Loss:** focal BCE với `pos_weight`; nhãn mềm; trọng số theo nguồn nhãn (người: 1,0; nhãn tự động đồng thuận: 0,8; mâu thuẫn: 0,5); loss phụ trên cửa sổ có điểm cao nhất.
+- **Chọn ngưỡng:** mức cao nhất mà vẫn giữ 100% TP trên val; báo cáo trên test kèm CI95 bằng bootstrap.
+
+---
+
+## 7. Cấu trúc thư mục
+
+```
+nexus/
+├── TIEN_DO_VA_HUONG_PHAT_TRIEN.md   ← tài liệu này
+├── README.md
+├── .gitignore                       chặn data/, models/, runs/ và file cục bộ
+├── scripts/tai_ve.py                tải 14 nguồn dữ liệu + 6 model, ghi MANIFEST
+├── code/
+│   ├── regex_cong_khai.txt          25 luật regex công khai (mục 4)
+│   ├── common.py                    nạp luật, regex nhiễu, giải escape JSON, cắt cửa sổ, vector luật, JSONL
+│   ├── sinh_du_lieu.py              bộ sinh khóa/hash đúng định dạng, cấu hình đa hãng, bảng kê thiết bị, FP khó
+│   ├── build_public_bench.py        dựng benchmark NexusLeak-Pub (--n, --nhan-v2)
+│   ├── build_aux.py                 dữ liệu giai đoạn 1
+│   ├── model.py                     HybridMIL
+│   ├── data.py, train.py            huấn luyện
+│   ├── evaluate.py, metrics.py      đánh giá với baseline B0/B1/B2, CI95
+│   ├── predict.py                   chấm điểm chế độ shadow → CSV
+│   └── dapt_mlm.py                  pretrain tiếp (MLM)
+├── docs/
+│   ├── 04_HUONG_DAN_CHAY.md         lệnh chi tiết, gồm cả ablation và GPU
+│   └── 05_NGUON_THAM_KHAO.md        tài liệu tham khảo
+├── data/    (không commit)          raw/, processed/aux_gd1, processed/pub_*
+├── models/  (không commit)          6 model tải về
+└── runs/    (không commit)          log, checkpoint, kết quả đánh giá
+```
+
+**Schema một incident (JSONL):**
+
+```json
+{"id": "pub-000123", "source": "pub:cisco_ios", "dest_host": "api.example.com", "channel": "web_post",
+ "text": "<payload thô>", "label": 1, "label_soft": 1.0, "label_src": "synthetic",
+ "group": "<khóa nhóm để chia tập>", "rules": {"G01": 0, "G08": 1},
+ "windows": [{"rule": "G08", "match": "...", "window": "...⟦...⟧..."}], "meta": {}}
+```
+
+---
+
+## 8. Hướng dẫn chạy từng bước
+
+### 8.0 Cách nhanh nhất: một lệnh chạy trọn gói
+
+```powershell
+git clone https://github.com/andangiudayne/nexus.git
+cd nexus
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+python chay_tat_ca.py --nhanh   # kiểm tra máy: dựng 600 incident, mỗi giai đoạn 20 bước (~5 phút sau khi tải xong)
+python chay_tat_ca.py           # chạy chuẩn
+```
+
+`chay_tat_ca.py` làm lần lượt 6 bước của mục 8.2–8.4: tải → dữ liệu giai đoạn 1 → benchmark → giai đoạn 1 → giai đoạn 2 → đánh giá. Cuối cùng nó in bảng kết quả. Bước nào đã có đầu ra thì tự bỏ qua, nên bị ngắt thì cứ chạy lại lệnh cũ; muốn làm lại một bước thì xoá thư mục đầu ra của bước đó.
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `--n` | 3000 (`--day-du`: 12000) | Số incident của benchmark |
+| `--epochs` | 2 (`--day-du`: 3) | Số epoch giai đoạn 2 |
+| `--nhan` | v2 | Quy tắc nhãn (`v1` / `v2`) |
+| `--encoder` | `models/ettin-encoder-32m` | Đổi backbone |
+| `--nhanh` | tắt | Chạy thử để kiểm tra máy |
+| `--day-du` | tắt | **Chế độ đầy đủ cho máy nhiều dung lượng:** dùng toàn bộ Issue Reports, 150k mẫu Prowl, benchmark 12.000, giai đoạn 1 chạy 2.000 bước |
+| `--so-sanh-backbone` | tắt | Lặp qua 5 backbone (ettin-32m, mmBERT-small, ettin-150m, SecureBERT 2.0, mmBERT-base) rồi in kết quả từng cái (RQ4). Trên CPU rất lâu; nên dùng GPU |
+| `--bo-qua-tai` | tắt | Bỏ bước tải khi đã có dữ liệu |
+
+Đầu ra: `data/processed/pub_v2_n3000/`, `runs/gd1_<backbone>/`, `runs/gd2_<backbone>_v2_n3000/danh_gia/BANG_KET_QUA.md`. Thư mục checkpoint có tên backbone, nên đổi backbone sẽ không dùng nhầm checkpoint cũ.
+
+**Khuyên dùng trên máy mới (1 TB):** `python chay_tat_ca.py --nhanh` để kiểm tra, rồi `python chay_tat_ca.py --day-du`. Bước tải lấy khoảng 4,3 GB: dữ liệu 340 MB, cộng 9 model gồm 3 backbone lớn (ettin-encoder-150m, mmBERT-base, SecureBERT 2.0, khoảng 2,4 GB). Cả 3 backbone lớn đã được tải thử và nạp thành công qua `load_encoder` ngày 03/12/2026.
+
+Đã chạy thử `--nhanh` thành công trên máy gốc ngày 03/12/2026. Chế độ `--day-du` **chưa chạy thử**, vì phải chạy trên máy mới.
+
+Thời gian ước tính trên CPU (12–18 luồng), chưa tính bước tải: giai đoạn 1 khoảng 5 phút; benchmark 3.000 khoảng vài phút; giai đoạn 2 khoảng 4–5 phút mỗi epoch.
+
+Các mục 8.1–8.4 dưới đây là **từng bước thủ công**, dành cho khi muốn chạy riêng một bước.
+
+### 8.1 Cài đặt (một lần)
+
+```powershell
+git clone https://github.com/andangiudayne/nexus.git
+cd nexus
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+```
+
+Môi trường đã dùng: Windows, Python 3.12 (Anaconda), torch 2.x bản CPU, transformers 5.x. Máy chỉ có CPU, 12–18 luồng. Mọi lệnh chạy **từ thư mục gốc của repo**. Dùng `-X utf8` vì log có tiếng Việt; dùng `-I` cho các script đọc dữ liệu tải về.
+
+### 8.2 Tải dữ liệu và model (một lần, ~1,9 GB, thời gian tùy tốc độ mạng)
+
+```powershell
+python -I -X utf8 scripts\tai_ve.py                  # tất cả
+python -I -X utf8 scripts\tai_ve.py --chi datasets   # chỉ dữ liệu
+python -I -X utf8 scripts\tai_ve.py --ten batfish_configs   # một nguồn
+```
+
+Kiểm tra `data\MANIFEST_TAI_VE.json`: mục nào `"trang_thai": "OK"` là đã tải xong.
+
+### 8.3 Dựng dữ liệu
+
+```powershell
+# Giai đoạn 1 (~2 phút)
+python -I -X utf8 code\build_aux.py --prowl 20000 --issue 20000
+
+# Benchmark: cỡ vừa cho thí nghiệm hằng tuần, nhãn v2
+python -I -X utf8 code\build_public_bench.py --n 3000 --nhan-v2 --out data\processed\pub_v2
+# (tuỳ chọn) bản nhãn v1 để so sánh
+python -I -X utf8 code\build_public_bench.py --n 3000 --out data\processed\pub_v1
+```
+
+Sau khi dựng, xem `data\processed\pub_v2\stats.json` (số TP/FP, luật khớp theo nhãn) và thư mục `examples\` (vài incident mẫu để đọc bằng mắt).
+
+### 8.4 Huấn luyện và đánh giá
+
+```powershell
+# Giai đoạn 1 (~5 phút / 300 bước)
+python -X utf8 code\train.py --train data\processed\aux_gd1\train.jsonl --val data\processed\aux_gd1\val.jsonl --out runs\stage1_aux --epochs 1 --bs 16 --accum 1 --k 1 --limit-val 2000 --max-steps 300
+
+# Giai đoạn 2
+python -X utf8 code\train.py --train data\processed\pub_v2\train.jsonl --val data\processed\pub_v2\val.jsonl --init runs\stage1_aux\best --out runs\stage2_v2 --epochs 2 --bs 8 --accum 2 --eval-every 200
+
+# Đánh giá với 3 baseline
+python -X utf8 code\evaluate.py --ckpt runs\stage2_v2\best --train data\processed\pub_v2\train.jsonl --val data\processed\pub_v2\val.jsonl --test data\processed\pub_v2\test.jsonl --out runs\stage2_v2\danh_gia
+```
+
+Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh) và `ket_qua.json` (có danh sách TP bị sót). Log huấn luyện phải có dòng `[i] vá trọng số encoder ...`; nếu không có mà lại báo thiếu tham số thì dừng lại kiểm tra (xem bài học 1, mục 10.2).
+
+**Đổi backbone:** thêm `--encoder models\mmBERT-small` (đa ngữ, chậm hơn 3–4 lần) hoặc `--encoder models\prowl-secret-encoder`.
+
+### 8.5 Mẹo khi chạy trên CPU
+
+- Đóng trình duyệt và ứng dụng nặng trước khi huấn luyện, vì RAM là giới hạn chính.
+- Muốn batch hiệu dụng lớn hơn thì tăng `--accum` thay vì `--bs`; đặt `--threads` bằng số nhân thật.
+- Thử code với `--n 600` trước, chạy thật với `--n 3000`.
+- Mỗi lần chạy ghi vào một thư mục `runs\<tên>` riêng để không ghi đè kết quả cũ.
+
+---
+
+## 9. Nhật ký tiến độ
+
+**Tuần 1: Xác định đề tài.** Chốt bài toán phân loại TP/FP cho cảnh báo DLP dựa trên regex; xác định 4 câu hỏi nghiên cứu (mục 12).
+
+**Tuần 2 (16–22/11/2026): Dựng toàn bộ pipeline, chạy thử end-to-end trên dữ liệu công khai.** tải 14 nguồn dữ liệu và 6 model; dựng benchmark và dữ liệu giai đoạn 1; cài đặt HybridMIL cùng pipeline huấn luyện, đánh giá và chấm shadow; huấn luyện giai đoạn 1 và 2; phát hiện và sửa 2 lỗi.
+
+**Tuần 3 (23–29/11/2026): Sửa quy tắc gán nhãn benchmark.** Phát hiện một số đoạn cấu hình rất ngắn, chỉ có dòng đầu cấu hình, bị gán TP và kéo ngưỡng xuống. Thêm quy tắc nhãn v2 (`la_tp_that`, cờ `--nhan-v2`).
+
+**Tuần 4 (30/11–06/12/2026): Chuyển toàn bộ pipeline sang dữ liệu và luật công khai.**
+- Thêm bộ 25 regex công khai (mục 4), dùng mặc định; có thể trỏ bộ luật khác qua `NEXUS_REGEX`.
+- Bộ sinh dữ liệu: dùng tên thiết bị chung chung và **bảng kê thiết bị** (hostname, IP quản lý RFC 1918, tài khoản, mật khẩu).
+- Chạy thử benchmark 600 incident bằng bộ luật mới: mọi luật đều hoạt động và khớp ở cả TP lẫn FP.
+- Đưa code và tài liệu lên GitHub.
+
+---
+
+## 10. Kết quả hiện có và bài học
+
+### 10.1 Kết quả
+
+Chưa có kết quả chính thức với bộ regex công khai. Mốc so sánh sẽ được đo ở bước A1 (`python chay_tat_ca.py --day-du --bo-qua-tai`) và chép vào đây.
+
+### 10.2 Bài học
+
+1. **Lỗi nạp trọng số không báo:** bản safetensors của ettin/mmBERT lưu embedding dưới tên `decoder.weight`. Nếu không vá, embedding bị khởi tạo ngẫu nhiên mà không có lỗi nào. `load_encoder` trong `model.py` nay tự vá và dừng hẳn nếu vẫn còn thiếu tham số.
+2. **Placeholder bị gán TP:** đã thêm bộ lọc `PLACEHOLDER_RX` trong `sinh_du_lieu.py`.
+3. **Một nhãn sai có thể làm mất phần lớn mức giảm FP:** với tiêu chí recall 100%, ngưỡng do TP điểm thấp nhất quyết định. Trước khi chốt ngưỡng, **luôn kiểm tra lại nhãn của các TP bị chấm thấp**.
+4. Benchmark sinh tự động dễ hơn thực tế; dùng để chọn kiến trúc, không dùng để báo cáo mức giảm FP thực tế.
+5. Tập val quá nhỏ (vài TP) làm ngưỡng không ổn định; chạy thử nhỏ chỉ để kiểm tra code.
+
+---
+
+## 11. Hướng phát triển
+
+**Nguyên tắc:** mỗi tuần làm trọn **một** phần việc nhỏ, có kết quả đo được, rồi ghi vào mục 9–10.
+
+| Tuần | Việc chính | Đầu ra |
+|---|---|---|
+| **5** | Dựng benchmark bằng regex công khai (`--n 3000`, nhãn v1 và v2); huấn luyện giai đoạn 1–2 (≥2 epoch); đánh giá với 3 baseline | **Bộ kết quả công khai chính thức**, so sánh nhãn v1 với v2 |
+| **6** | Mở rộng dữ liệu: FP khó từ `telecom_intent_config`, cấu hình đa hãng thật (CLAUDE.md B1–B2) | Benchmark khó hơn, thống kê theo hãng |
+| **7** | Kết hợp DL với TF-IDF; hard-negative mining (CLAUDE.md C3–C4) | Bảng trước/sau so với mốc |
+| **8** | Kiểm tra nhãn, hiệu chỉnh xác suất, độ ổn định ngưỡng nhiều seed (CLAUDE.md C5–C6) | Danh sách nhãn đã sửa, bảng theo seed |
+| **9** | RQ3 (ablation: bỏ nhánh luật, chỉ attention / chỉ max-pool, BCE thay focal, bỏ giai đoạn 1; đường recall–giảm FP ở 100/99/95%). RQ4: nếu có GPU (Kaggle/Colab, **chỉ dữ liệu công khai**) thử mmBERT-base / SecureBERT 2.0 | Bảng ablation, biểu đồ |
+| **10** | Tổng hợp, viết báo cáo cuối kỳ, demo chế độ shadow (`predict.py` → CSV kèm cửa sổ giải thích) | Báo cáo, slide, demo |
+
+**Nếu còn thời gian:**
+- Mở rộng dữ liệu theo thứ tự ở mục 5.
+- Hiệu chỉnh xác suất (temperature scaling) để ngưỡng ổn định hơn.
+- Chưng cất: LLM lớn gán nhãn mềm, HybridMIL làm model nhỏ chạy hằng ngày.
+- Xuất model sang ONNX để chạy nhanh trên CPU; đo độ trễ mỗi incident.
+- Phát hành benchmark dưới dạng **script dựng** (mục 13).
+
+---
+
+## 12. Thiết kế thí nghiệm
+
+| Câu hỏi | Thí nghiệm | Số đo |
+|---|---|---|
+| RQ1: trọng số luật học được có hơn cấu hình mặc định? | B0 vs B1 vs DL, cùng recall | % giảm FP @recall 100%, CI95 |
+| RQ2: nhãn tự động (LLM) đáng tin đến đâu? | Nhãn người vs từng nguồn nhãn tự động; chỉ nhãn người vs nhãn người + tự động | Cohen's κ; PR-AUC trên holdout |
+| RQ3: ngưỡng và ràng buộc an toàn | Ngưỡng recall 100/99/95%; ablation các nhánh | Đường recall – giảm FP |
+| RQ4: DL có hơn ML cổ điển? | B2 (TF-IDF+LR) vs HybridMIL; có/không giai đoạn 1, DAPT | PR-AUC, giảm FP, số TP sót |
+
+**Tiêu chí chấp nhận:** một cấu hình chỉ được đề xuất khi **giữ 100% TP trên tập test**, với ngưỡng chọn trên val (không chọn lại ngưỡng sau khi xem test). Precision được quy đổi theo tỉ lệ TP giả định (`--prevalence`) để không bị tỉ lệ TP của benchmark làm đẹp số.
+
+---
+
+## 13. License, hạn chế và quy tắc làm việc
+
+**License cần nhớ:**
+- **Prowl** (dữ liệu và encoder) là **CC BY-NC**: chỉ dùng phi thương mại. Nghiên cứu thì được.
+- **NetConfigQA2.1** là **CC BY-ND**: không phân phối bản đã sửa. Vì vậy **không phát hành lại benchmark đã dựng**, chỉ phát hành script dựng.
+- Bộ regex viết lại từ netconan (Apache 2.0) và RANCID (BSD 3-clause); khi công bố, trích dẫn hai nguồn này.
+
+**Hạn chế:**
+- Benchmark công khai dễ hơn và payload ngắn hơn thực tế (mục 5).
+- Nhãn tự động từ LLM có thể sai đồng loạt: dùng trọng số < 1 và kiểm tra mẫu.
+
+**Quy tắc làm việc với repo:**
+1. **Không commit** `data/`, `models/`, `runs/`, hay bất kỳ dữ liệu, bộ luật, đường dẫn hoặc số liệu nào không công khai. Trước mỗi lần push, chạy `git status` và `git diff --cached`.
+2. Báo cáo và tài liệu công khai chỉ dùng số liệu từ dữ liệu công khai.
+3. Tính năng làm thay đổi dữ liệu sinh ra phải có **cờ tùy chọn** (như `--nhan-v2`), để vẫn tái lập được kết quả cũ.
+4. Mỗi thí nghiệm ghi vào một `runs/<tên>` riêng và cập nhật mục 9–10 của tài liệu này.
