@@ -493,6 +493,9 @@ def main():
     ap.add_argument("--vo-dai-kb", type=float, nargs=2, default=[20, 400], metavar=("MIN", "MAX"),
                     help="(B3) khoảng độ dài lịch sử hội thoại của payload llm_api, tính bằng KB (log-đều)")
     ap.add_argument("--swe-max", type=int, default=3000, help="(B3) số trajectory SWE-agent tối đa nạp vào")
+    ap.add_argument("--giu-rieng-hang", default=None, metavar="HANG",
+                    help="(C7) giữ riêng một hãng cho TEST: mọi file cấu hình của hãng đó (theo hang_cua) và bộ sinh TP "
+                         "tương ứng (juniper->junos_set, huawei->huawei_vrp, cisco_ios->cisco_ios) chỉ nằm trong test")
     ap.add_argument("--nhan-v3", action="store_true",
                     help="(C5) quy tắc nhãn v3 = v2 + (a) giá trị kiểu COMMUNITY/PASSWORD/public/private coi là placeholder, "
                          "(b) TP phải có chuỗi khớp luật nằm trong chính nội dung TP (đúng dạng trong payload)")
@@ -504,6 +507,14 @@ def main():
     rules_base = [r for r in rules if r[1] == "base"]
 
     configs = load_configs(da_hang=a.cfg_da_hang)
+    sinh_giu_rieng = set()
+    if a.giu_rieng_hang:
+        for c in configs:
+            if c["hang"] == a.giu_rieng_hang:
+                c["split"] = "test"
+        sinh_giu_rieng = {"juniper": {"junos_set"}, "huawei": {"huawei_vrp"}, "cisco_ios": {"cisco_ios"}}.get(a.giu_rieng_hang, set())
+        print(f"[i] C7: giữ riêng hãng {a.giu_rieng_hang} cho test: {sum(c['hang'] == a.giu_rieng_hang for c in configs)} file "
+              f"cấu hình, bộ sinh {sorted(sinh_giu_rieng)}")
     cli_rows = load_cli_rows()
     sessions = load_sessions()
     if a.vo_dai:
@@ -576,7 +587,7 @@ def main():
                 kind, fn = S.chon(rng, S.POSITIVE_GENS)
                 inj = fn(rng)
                 group = f"gen:{kind}:{rng.randint(0, 59)}"
-                split = split_of(group)
+                split = "test" if kind in sinh_giu_rieng else split_of(group)
         else:
             kind, fn = S.chon(rng, neg_gens)
             if kind in ("y_dinh_cau_hinh", "cfg_ngan_khong_bi_mat"):   # chọn nhóm/split trước để lấy nguồn đúng split

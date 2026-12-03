@@ -409,6 +409,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C4:** khai thác 2.000 FP khó từ một kho FP mới (chỉ nguồn split train) rồi huấn luyện lại. PR-AUC 0,993 nhưng sót 1 TP, giảm 44,9% FP, nên không giữ.
 - **C5:** kiểm tra nhãn phát hiện lỗi cắt cửa sổ (bằng chứng ở mép cửa sổ nhiễu bị bỏ qua) và hai kiểu nhãn sai. Thêm `--cua-so-v2` (giữ) và `--nhan-v3` (giữ cờ, không khuyên dùng). Cửa sổ v2 + C3: **0 TP sót ở cả 3 seed, giảm khoảng 99% FP**, là cấu hình tốt nhất hiện có.
 - **C6:** temperature scaling (T ≈ 0,72–0,79) giảm ECE trên test khoảng 2–5 lần. Qua 3 seed của cấu hình mốc, mức giảm FP là 83,5 ± 7,9%: kết quả một lần chạy có nhiễu lớn.
+- **C7:** topology LabD chưa thấy: 0/18 TP sót. Khi giữ riêng Juniper cho test (`--giu-rieng-hang juniper`), DL sót 7/334 TP Juniper, còn TF-IDF không sót TP nào. DL tổng quát hoá sang hãng mới kém hơn TF-IDF.
 
 ---
 
@@ -632,6 +633,19 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 - Ngưỡng dao động gần 3,5 lần giữa các seed; mức giảm FP dao động khoảng ±8 điểm. A1 (92,5%) là seed tốt nhất trong 3 seed.
 - TP bị sót ở các seed không hoàn toàn giống nhau (`pub-001089` sót ở 2/3 seed; `pub-005176`, `pub-008988` mỗi TP sót ở 1 seed), nhưng đều là các TP có nhãn đáng ngờ hoặc mất bằng chứng (C5).
 - **Giữ** `hieu_chinh.py` làm công cụ đo. Không đổi model, vì temperature scaling không ảnh hưởng tiêu chí TP sót / giảm FP.
+
+**C7. Kiểm tra tổng quát hoá** (`code/tong_quat_hoa.py`: đo theo nhóm trên test, với ngưỡng chọn trên val):
+- *Topology chưa thấy (NetConfigQA LabD, chỉ có ở test):* model A1 có 18 TP LabD trên test, **không sót TP nào** (điểm thấp nhất 0,96).
+- *Hãng chưa thấy:* dựng benchmark với `--giu-rieng-hang juniper`. Toàn bộ 562 file cấu hình Juniper và bộ sinh `junos_set` chỉ nằm trong test; train/val không có TP Juniper nào. Benchmark `pub_v2_n12000_c7`: test 2.137 incident (527 TP, trong đó 334 TP Juniper).
+
+| Trên test C7 | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| B2 TF-IDF | 0,999 | 0 | 86,8 |
+| DL | 0,977 | **7** (đều là Juniper) | 65,6 |
+
+- DL sót 7/334 TP Juniper (2,1%): 3 từ bộ sinh, 4 từ cấu hình thật. Mọi hãng khác (Cisco IOS/XR/NX-OS, Arista, Huawei, Nokia, Palo Alto…) đều 0 sót.
+- **TF-IDF ký tự tổng quát hoá sang cú pháp hãng mới tốt hơn DL.** Đây thêm một lý do nên dùng DL kết hợp với TF-IDF (C3), và nên có dữ liệu của mọi hãng định triển khai khi huấn luyện.
+- Chưa chạy C7 với cửa sổ v2.
 
 ### 10.2 Bài học
 
