@@ -410,6 +410,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C5:** kiểm tra nhãn phát hiện lỗi cắt cửa sổ (bằng chứng ở mép cửa sổ nhiễu bị bỏ qua) và hai kiểu nhãn sai. Thêm `--cua-so-v2` (giữ) và `--nhan-v3` (giữ cờ, không khuyên dùng). Cửa sổ v2 + C3: **0 TP sót ở cả 3 seed, giảm khoảng 99% FP**, là cấu hình tốt nhất hiện có.
 - **C6:** temperature scaling (T ≈ 0,72–0,79) giảm ECE trên test khoảng 2–5 lần. Qua 3 seed của cấu hình mốc, mức giảm FP là 83,5 ± 7,9%: kết quả một lần chạy có nhiễu lớn.
 - **C7:** topology LabD chưa thấy: 0/18 TP sót. Khi giữ riêng Juniper cho test (`--giu-rieng-hang juniper`), DL sót 7/334 TP Juniper, còn TF-IDF không sót TP nào. DL tổng quát hoá sang hãng mới kém hơn TF-IDF.
+- **C8:** xuất ONNX (lệch điểm tối đa 2,7e-6). Đầu-cuối trên CPU 4 luồng: trung bình 105 ms, p95 229 ms mỗi incident. ONNX và INT8 không nhanh hơn PyTorch trên CPU này; INT8 làm lệch điểm nên không dùng.
 
 ---
 
@@ -646,6 +647,22 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 - DL sót 7/334 TP Juniper (2,1%): 3 từ bộ sinh, 4 từ cấu hình thật. Mọi hãng khác (Cisco IOS/XR/NX-OS, Arista, Huawei, Nokia, Palo Alto…) đều 0 sót.
 - **TF-IDF ký tự tổng quát hoá sang cú pháp hãng mới tốt hơn DL.** Đây thêm một lý do nên dùng DL kết hợp với TF-IDF (C3), và nên có dữ liệu của mọi hãng định triển khai khi huấn luyện.
 - Chưa chạy C7 với cửa sổ v2.
+
+**C8. Xuất ONNX và đo độ trễ trên CPU** (`code/xuat_onnx.py`; cần thêm `pip install onnx onnxruntime onnxscript`):
+- Model cửa sổ v2 (`runs/c5_cua_so_v2`), 500 incident test (trung bình 2,51 cửa sổ/incident), batch 1, bỏ 5 lần đầu.
+- Máy rảnh: Xeon E5-2686 v4 (2,3 GHz), không dùng GPU. File ONNX 129 MB. Điểm ONNX lệch PyTorch tối đa 2,7e-6.
+
+| ms / incident: trung bình / trung vị / p95 | 4 luồng | 1 luồng |
+|---|---|---|
+| Chỉ model, ONNX Runtime | 100,4 / 85,9 / 223,5 | 234,1 / 188,5 / 570,8 |
+| Chỉ model, PyTorch CPU | 82,1 / 70,8 / 186,8 | 233,4 / 193,1 / 552,5 |
+| **Đầu-cuối** (regex + cắt cửa sổ + tokenize + ONNX) | **104,7 / 90,8 / 229,1** | 241,7 / 198,8 / 582,1 |
+| Chỉ model, ONNX INT8 động | 99,1 / 87,4 / 223,7 | 240,9 / 196,4 / 568,6 |
+
+- Độ trễ đầu-cuối khoảng 0,1 giây/incident với 4 luồng (p95 0,23 giây), đủ cho chế độ shadow chấm từng cảnh báo.
+- Trên CPU này, ONNX Runtime **không nhanh hơn** PyTorch. Lượng tử hoá INT8 không nhanh hơn mà còn làm điểm lệch tới 0,33 (trung bình 0,009). Ngưỡng recall 100% rất nhạy, nên **không khuyên dùng INT8**.
+- Độ trễ gần như tỉ lệ với số cửa sổ (mỗi cửa sổ khoảng 192 token). Phần regex và tokenize chỉ tốn vài ms.
+- Hạn chế: phần đầu-cuối chạy trên 12.000 ký tự đầu của payload (bản lưu trong benchmark), chưa đo trên payload hàng trăm KB của B3.
 
 ### 10.2 Bài học
 

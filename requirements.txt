@@ -9,3 +9,5 @@ safetensors>=0.7
 huggingface_hub>=1.4
 openpyxl
 numpy
+# Tuỳ chọn, chỉ cần cho C8 (xuất ONNX, đo độ trễ CPU — code/xuat_onnx.py):
+#   pip install onnx onnxruntime onnxscript
