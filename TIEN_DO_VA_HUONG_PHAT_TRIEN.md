@@ -299,7 +299,7 @@ python chay_tat_ca.py           # chạy chuẩn
 
 **Khuyên dùng trên máy mới (1 TB):** `python chay_tat_ca.py --nhanh` để kiểm tra, rồi `python chay_tat_ca.py --day-du`. Bước tải lấy khoảng 4,3 GB: dữ liệu 340 MB, cộng 9 model gồm 3 backbone lớn (ettin-encoder-150m, mmBERT-base, SecureBERT 2.0, khoảng 2,4 GB). Cả 3 backbone lớn đã được tải thử và nạp thành công qua `load_encoder` ngày 03/12/2026.
 
-Đã chạy thử `--nhanh` thành công trên máy gốc ngày 03/12/2026. Chế độ `--day-du` **chưa chạy thử**, vì phải chạy trên máy mới.
+Đã chạy thử `--nhanh` thành công trên máy gốc ngày 03/12/2026. Chế độ `--day-du` đã chạy thành công trên máy mới ngày 03/12/2026: 23,5 phút với GPU RTX 5060 Ti (kết quả ở mục 10.1). Chưa đo thời gian `--day-du` trên máy chỉ có CPU.
 
 Thời gian ước tính trên CPU (12–18 luồng), chưa tính bước tải: giai đoạn 1 khoảng 5 phút; benchmark 3.000 khoảng vài phút; giai đoạn 2 khoảng 4–5 phút mỗi epoch.
 
@@ -380,13 +380,39 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - Chạy thử benchmark 600 incident bằng bộ luật mới: mọi luật đều hoạt động và khớp ở cả TP lẫn FP.
 - Đưa code và tài liệu lên GitHub.
 
+**03/12/2026 – Máy mới: cài môi trường, chạy thử và đo mốc A1.**
+- Cài `.venv` với torch 2.14.1+cu130 (GPU RTX 5060 Ti). `chay_tat_ca.py --nhanh` chạy hết 6 bước, tải 4,37 GB dữ liệu và model công khai (23/23 nguồn OK).
+- Sửa lỗi chạy thử: API GitHub hết lượt (HTTP 403) làm hỏng bước tải batfish; nay tự chuyển sang `git sparse clone` (1.743 file, giống bản dùng API).
+- **A1:** chạy `--day-du` lần đầu, không lỗi, mất 23,5 phút trên GPU. Kết quả ở mục 10.1: DL đạt PR-AUC 0,987 và giảm 92,5% FP nhưng sót 1 TP (nhãn của TP này đáng ngờ, xem C5).
+
 ---
 
 ## 10. Kết quả hiện có và bài học
 
 ### 10.1 Kết quả
 
-Chưa có kết quả chính thức với bộ regex công khai. Mốc so sánh sẽ được đo ở bước A1 (`python chay_tat_ca.py --day-du --bo-qua-tai`) và chép vào đây.
+#### A1. Mốc so sánh (`--day-du`)
+
+- **Ngày chạy:** 03/12/2026, trên máy mới. **Lệnh:** `python chay_tat_ca.py --day-du --bo-qua-tai`.
+- **Phần cứng:** GPU NVIDIA RTX 5060 Ti 16 GB (torch 2.14.1+cu130), CPU Xeon E5-2686 v4 (18 nhân/36 luồng), RAM 128 GB.
+- **Thời gian:** 23,5 phút cho cả 5 bước sau khi đã tải (dữ liệu giai đoạn 1: 0,4 phút; benchmark: 2,0 phút; giai đoạn 1: 4,6 phút, 0,11 giây/bước; giai đoạn 2: 15,1 phút, khoảng 0,5 giây/bước kể cả đánh giá val; đánh giá: 1,2 phút).
+- **Cấu hình:** benchmark `pub_v2_n12000` (nhãn v2, seed 2026): train 8.489 (TP 1.557) / val 1.564 (TP 252) / test 1.947 (TP 244). Giai đoạn 1: `aux_gd1_daydu`, 2.000 bước. Giai đoạn 2: 3 epoch (1.593 bước), backbone ettin-encoder-32m. Checkpoint tốt nhất theo PR-AUC val là cuối epoch 1 (bước 531).
+- **Kết quả trên test** (`runs/gd2_ettin-encoder-32m_v2_n12000/danh_gia/BANG_KET_QUA.md`):
+
+| Phương pháp | PR-AUC | ROC-AUC | Recall test | TP sót | Giảm FP (%) | CI95 giảm FP | Giảm alert (%) | Precision @prev |
+|---|---|---|---|---|---|---|---|---|
+| B0 DLP mặc định (mọi incident đều báo) | 0.125 | 0.500 | 1.000 | 0 | 0.0 | - | 0.0 | 0.100 |
+| B1 Hồi quy logistic trên vector luật | 0.957 | 0.988 | 1.000 | 0 | 1.5 | 1.0–2.1 | 1.3 | 0.101 |
+| B2 TF-IDF ký tự + hồi quy logistic (ML cổ điển) | 0.998 | 1.000 | 0.996 | 1 | 92.7 | 91.5–93.9 | 81.2 | 0.603 |
+| DL HybridMIL (ettin-encoder-32m) | 0.987 | 0.998 | 0.996 | 1 | 92.5 | 91.2–93.7 | 80.9 | 0.596 |
+
+Ngưỡng của mỗi phương pháp = ngưỡng cao nhất giữ 100% TP trên VAL; số trên là kết quả TEST. Precision quy đổi về tỉ lệ TP giả định 10%.
+
+**Nhận xét:**
+- DL và B2 gần như ngang nhau, và **cả hai đều sót 1 TP** trên test, nên chưa đạt tiêu chí "giữ 100% TP".
+- TP bị DL sót (`pub-001089`, điểm 0,018) là một file test parser của batfish: cấu hình Juniper dạng `set groups … interfaces <*>`, không có mật khẩu, IP là `1.1.1.1`. Nó được gán TP chỉ vì dài ≥10 dòng (quy tắc nhãn v2). Đoạn này được dán kèm mã nguồn nhiễu, nên cửa sổ duy nhất model thấy là đoạn mã nhiễu. Đây đúng là trường hợp ở bài học 3: cần xem lại nhãn ở mục C5 trước khi chốt ngưỡng.
+- B1 (chỉ nhìn vector luật) gần như không giảm được FP khi bắt buộc giữ 100% TP, đúng như thiết kế benchmark: cùng một luật khớp ở cả TP lẫn FP.
+- Trên val, PR-AUC dao động 0,986–0,997 giữa các lần đánh giá, nhưng mức giảm FP @recall 100% dao động mạnh (5–91%), vì ngưỡng do 1–2 TP điểm thấp nhất quyết định.
 
 ### 10.2 Bài học
 

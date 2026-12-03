@@ -106,7 +106,7 @@ Chế độ đầy đủ làm những việc sau:
 
 ✅ Đúng khi in ra bảng kết quả và có file `runs\gd2_ettin-encoder-32m_v2_n12000\danh_gia\BANG_KET_QUA.md`.
 
-Chế độ này **chưa từng chạy thử** trên máy gốc. Nếu lỗi giữa chừng, chụp lại dòng báo lỗi (dòng bắt đầu bằng `[!]` hoặc `Traceback`) để sửa. Sửa xong chạy lại đúng lệnh cũ, các bước đã xong sẽ tự bỏ qua.
+Chế độ này đã chạy thành công trên máy mới ngày 03/12/2026 (GPU RTX 5060 Ti, 23,5 phút sau khi tải xong). Nếu lỗi giữa chừng, chụp lại dòng báo lỗi (dòng bắt đầu bằng `[!]` hoặc `Traceback`) để sửa. Sửa xong chạy lại đúng lệnh cũ, các bước đã xong sẽ tự bỏ qua.
 
 ## Bước 7 (tùy chọn). So sánh 5 backbone, phục vụ RQ4
 
