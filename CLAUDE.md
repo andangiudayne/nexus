@@ -17,6 +17,8 @@
 
 ## Việc tiếp theo trên máy mới (1 TB): mở rộng dữ liệu và hoàn thiện model
 
+> **Trạng thái 03/12/2026:** đã làm A1, B1–B3, Phần 4, C1–C8 (mỗi mục một commit; kết quả ở mục 10.1 và bảng tổng hợp 10.3 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`). Còn B4 (chờ người dùng đồng ý chạy script CredData hoặc có BigQuery), B5 (license chưa rõ), và câu hỏi về "nhãn v4" (mục 10.1, C5). Cấu hình tốt nhất hiện có: `--cua-so-v2` + `evaluate.py --ket-hop`.
+
 Làm **theo thứ tự**, mỗi lần một mục. Mỗi mục có tiêu chí "xong" đo được. Trước khi tải nguồn mới phải xác nhận license; sau khi thêm, cập nhật bảng nguồn ở mục 2 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
 
 ### A. Chạy nền (làm trước, theo `HUONG_DAN_MAY_MOI.md`)

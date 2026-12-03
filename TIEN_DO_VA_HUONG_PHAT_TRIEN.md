@@ -2,7 +2,7 @@
 
 Hướng dẫn đầy đủ: dữ liệu, bộ regex, cách chạy, tiến độ và hướng phát triển.
 
-*Cập nhật: 03/12/2026 (tuần 4). Tài liệu dành cho người tiếp tục đề tài.*
+*Cập nhật: 03/12/2026 (tuần 4; đã chạy A1, B1–B3, Phần 4, C1–C8 trên máy mới, tổng hợp ở mục 10.3). Tài liệu dành cho người tiếp tục đề tài.*
 
 > **Về dữ liệu.** Repo này **chỉ dùng dữ liệu và luật regex công khai** (Hugging Face, Zenodo, GitHub). Mọi con số trong tài liệu đều đo trên dữ liệu công khai.
 
@@ -675,6 +675,35 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 7. **Mức giảm FP @recall 100% của một lần chạy có nhiễu khoảng ±8 điểm** giữa các seed (C6). So sánh hai cấu hình phải dùng nhiều seed, hoặc ít nhất ghi rõ đây là một lần chạy.
 8. Payload dán qua công cụ Read có tiền tố số dòng, nên các luật neo `^` (G01–G07) không khớp. Khi sinh dữ liệu phải kiểm tra bằng chứng theo đúng dạng nó xuất hiện trong payload.
 
+### 10.3 Tổng hợp mọi thí nghiệm ngày 03/12/2026
+
+Tất cả chạy trên GPU RTX 5060 Ti, ettin-encoder-32m (trừ C2), seed 2026 (trừ khi ghi khác). Số liệu là kết quả TEST với ngưỡng recall 100% chọn trên val. Bảng gom bằng `code/tong_hop_ket_qua.py`.
+
+| Thí nghiệm | Cấu hình | Test | PR-AUC (DL) | TP sót (DL) | Giảm FP (DL) | Giữ / bỏ |
+|---|---|---|---|---|---|---|
+| A1 mốc | `--day-du` | mốc | 0,987 | 1 | 92,5% | Mốc |
+| B1 | `--fp-y-dinh 0.2 --fp-cfg-ngan 0.2` | B1 / mốc | 0,984 / 0,992 | 3 / 0 | 79,9% / 17,4% | Giữ cờ (benchmark khó hơn: B2 0,998 → 0,980) |
+| B2 | `--cfg-da-hang` | B2 / mốc | 0,993 / 0,989 | 2 / 1 | 84,8% / 54,6% | Giữ cờ (+16% file cấu hình có khớp luật) |
+| B3 | `--vo-dai` | B3 / mốc | 0,997 / 0,994 | 0 / 0 | 68,4% / 75,3% | Giữ cờ (payload trung vị ×3,1) |
+| B4, B5 | – | – | – | – | – | Chưa làm (cần hỏi) |
+| Phần 4 | `--prowl 503027 --buoc-gd1 20000` | mốc | 0,994 | 3 | 96,8% | Bỏ (sót 3 TP) |
+| Phần 4 | như trên, `--n 30000` | n30000 | 0,994 | 0 | 44,7% | Bỏ (giảm FP thấp) |
+| C1 DAPT | encoder `ettin-encoder-32m-dapt` | mốc | 0,991 | 1 | 57,8% | Bỏ |
+| C2 | mmBERT-base (tốt nhất trong 5 backbone) | mốc | 0,997 | 1 | 98,2% | Bỏ (vẫn sót 1 TP) |
+| C3 | `evaluate.py --ket-hop`, trung bình xác suất | mốc | 1,000 (C3) | 0 (C3) | 93,2% (C3) | **Giữ** |
+| C4 | + 2.000 FP khó | mốc | 0,993 | 1 | 44,9% | Bỏ |
+| C5 | `--cua-so-v2` (3 seed) | mốc, cùng incident | 0,999–1,000 | 0 / 0 / 0 | 51–83% | **Giữ** |
+| C5 + C3 | `--cua-so-v2` + `--ket-hop` (3 seed) | mốc, cùng incident | 1,000 | **0 / 0 / 0** | **98,6 / 99,1 / 99,0%** | **Giữ, khuyên dùng** |
+| C5 | `--nhan-v3 --cua-so-v2` | v3 | 1,000 | 2 | 100% | Giữ cờ, không khuyên dùng |
+| C6 | temperature scaling; 3 seed cấu hình mốc | mốc | 0,992 ± 0,004 | 1–2 | 83,5 ± 7,9% | Giữ (công cụ đo) |
+| C7 | `--giu-rieng-hang juniper` | C7 | 0,977 | 7 (Juniper) | 65,6% | Giữ (công cụ đo); TF-IDF 0 sót |
+| C8 | ONNX, CPU 4 luồng | 500 incident | – | – | đầu-cuối 105 ms, p95 229 ms | Giữ (FP32); INT8 bỏ |
+
+**Kết luận:**
+- Cấu hình tốt nhất hiện có: **cửa sổ v2 + kết hợp DL với TF-IDF (C3)**. Kết quả: 0 TP sót ở cả 3 seed, giảm khoảng 99% FP trên test mốc. Muốn dùng: dựng benchmark với `--cua-so-v2` rồi đánh giá với `--ket-hop`.
+- Mọi thay đổi model (DAPT, backbone lớn, hard-negative, giai đoạn 1 lớn) làm PR-AUC tăng nhẹ nhưng không hết sót TP. Các TP bị sót luôn là TP có nhãn đáng ngờ hoặc mất bằng chứng do cách cắt cửa sổ. Sửa đầu vào (C5) mới là thay đổi có tác dụng.
+- TF-IDF ký tự là baseline rất mạnh trên benchmark này, và tổng quát hoá sang hãng mới tốt hơn DL (C7).
+
 ---
 
 ## 11. Hướng phát triển
@@ -689,6 +718,12 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 | **8** | Kiểm tra nhãn, hiệu chỉnh xác suất, độ ổn định ngưỡng nhiều seed (CLAUDE.md C5–C6) | Danh sách nhãn đã sửa, bảng theo seed |
 | **9** | RQ3 (ablation: bỏ nhánh luật, chỉ attention / chỉ max-pool, BCE thay focal, bỏ giai đoạn 1; đường recall–giảm FP ở 100/99/95%). RQ4: nếu có GPU (Kaggle/Colab, **chỉ dữ liệu công khai**) thử mmBERT-base / SecureBERT 2.0 | Bảng ablation, biểu đồ |
 | **10** | Tổng hợp, viết báo cáo cuối kỳ, demo chế độ shadow (`predict.py` → CSV kèm cửa sổ giải thích) | Báo cáo, slide, demo |
+
+**Cập nhật sau ngày 03/12/2026** (đã làm A1, B1–B3, Phần 4, C1–C8; xem mục 10.3). Việc nên làm tiếp:
+1. Quyết định định nghĩa nhãn cho đoạn cấu hình ≥10 dòng không có bí mật lấy từ file test parser (đề xuất "nhãn v4", mục 10.1 C5), rồi đo lại.
+2. Chạy lại C2 (mmBERT-base) và C7 (giữ riêng một hãng) với `--cua-so-v2`.
+3. Cân nhắc đặt `--cua-so-v2` + `--ket-hop` làm cấu hình chính trong `chay_tat_ca.py`, sau một cờ mới để vẫn tái lập được A1.
+4. B4 (CredData/SecretBench) khi người dùng đồng ý hoặc có tài khoản.
 
 **Nếu còn thời gian:**
 - Mở rộng dữ liệu theo thứ tự ở mục 5.
