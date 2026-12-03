@@ -408,6 +408,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C3:** thêm phương pháp kết hợp DL + TF-IDF vào `evaluate.py` (cờ `--ket-hop`). Trung bình xác suất cho 0 TP sót, giảm 93,2% FP trên test mốc, nên giữ.
 - **C4:** khai thác 2.000 FP khó từ một kho FP mới (chỉ nguồn split train) rồi huấn luyện lại. PR-AUC 0,993 nhưng sót 1 TP, giảm 44,9% FP, nên không giữ.
 - **C5:** kiểm tra nhãn phát hiện lỗi cắt cửa sổ (bằng chứng ở mép cửa sổ nhiễu bị bỏ qua) và hai kiểu nhãn sai. Thêm `--cua-so-v2` (giữ) và `--nhan-v3` (giữ cờ, không khuyên dùng). Cửa sổ v2 + C3: **0 TP sót ở cả 3 seed, giảm khoảng 99% FP**, là cấu hình tốt nhất hiện có.
+- **C6:** temperature scaling (T ≈ 0,72–0,79) giảm ECE trên test khoảng 2–5 lần. Qua 3 seed của cấu hình mốc, mức giảm FP là 83,5 ± 7,9%: kết quả một lần chạy có nhiễu lớn.
 
 ---
 
@@ -610,6 +611,27 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 - **Giữ cửa sổ v2** (cờ `--cua-so-v2`, mặc định chưa bật để tái lập kết quả cũ). Với cửa sổ v2, DL không sót TP nào ở cả 3 seed; khi kết hợp TF-IDF (C3), cả 3 seed đều 0 TP sót và giảm khoảng 99% FP. Đây là cấu hình tốt nhất hiện có. DL đơn lẻ giảm FP dao động mạnh (51–83%), vì ngưỡng val do TP yếu nhất quyết định.
 - **Nhãn v3: giữ cờ nhưng không khuyên dùng.** Val trở nên quá "sạch" (PR-AUC 1,0 ngay ở bước 400), nên ngưỡng chọn cao (0,068) và test sót 2 TP: một file test parser chỉ có dòng định danh, và một TP **đúng nhãn và khó** (neighbor BGP IP nội bộ trong topology LabD, dán sau tài liệu cũng có IP nội bộ).
 - **Còn lại để người dùng quyết định:** TP chỉ dựa vào quy tắc "≥10 dòng cấu hình, không có bí mật". Phần lớn là file test parser batfish, như `pub-001089` và `pub-005176`, là các TP mà mọi backbone đều sót. Có nên coi những đoạn này là FP (đề xuất "nhãn v4") hay không là câu hỏi về định nghĩa bài toán, không phải chuyện kỹ thuật.
+
+**C6. Hiệu chỉnh xác suất và độ ổn định ngưỡng** (`code/hieu_chinh.py`):
+- *Temperature scaling*: nhiệt độ T tìm trên val (cực tiểu NLL), đo trên test. T không đổi thứ hạng điểm, nên PR-AUC, ngưỡng recall 100% và % giảm FP giữ nguyên; chỉ xác suất sát thực tế hơn.
+
+| Model | T | Test ECE trước → sau | Test NLL trước → sau | Test Brier trước → sau |
+|---|---|---|---|---|
+| A1 | 0,792 | 0,0178 → 0,0091 | 0,0534 → 0,0478 | 0,00550 → 0,00541 |
+| Cửa sổ v2 (C5) | 0,722 | 0,0078 → 0,0014 | 0,0088 → 0,0035 | 0,0007 → 0,0006 |
+
+- *Nhiều seed* (giai đoạn 2 với seed 2026, 1, 2; cùng giai đoạn 1 và cùng dữ liệu):
+
+| Cấu hình mốc, 3 seed | Trung bình | Độ lệch chuẩn | Nhỏ nhất | Lớn nhất |
+|---|---|---|---|---|
+| Ngưỡng recall 100% (val) | 0,0148 | 0,0098 | 0,0075 | 0,0259 |
+| PR-AUC (test) | 0,9916 | 0,0037 | 0,9875 | 0,9944 |
+| Giảm FP @recall 100% (test, %) | 83,5 | 7,9 | 77,6 | 92,5 |
+| TP sót (test) | 1,33 | 0,58 | 1 | 2 |
+
+- Ngưỡng dao động gần 3,5 lần giữa các seed; mức giảm FP dao động khoảng ±8 điểm. A1 (92,5%) là seed tốt nhất trong 3 seed.
+- TP bị sót ở các seed không hoàn toàn giống nhau (`pub-001089` sót ở 2/3 seed; `pub-005176`, `pub-008988` mỗi TP sót ở 1 seed), nhưng đều là các TP có nhãn đáng ngờ hoặc mất bằng chứng (C5).
+- **Giữ** `hieu_chinh.py` làm công cụ đo. Không đổi model, vì temperature scaling không ảnh hưởng tiêu chí TP sót / giảm FP.
 
 ### 10.2 Bài học
 
