@@ -18,6 +18,10 @@ import os
 
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+# transformers >= 5 (kèm gói `kernels`) mặc định tải "hub kernel" (mã đã biên dịch từ Hugging Face Hub) mỗi lần gọi
+# model.train()/eval(): vừa là chạy mã tải về (trái quy tắc an toàn của đề tài), vừa gọi API Hub liên tục và làm hỏng
+# huấn luyện khi bị giới hạn lượt (HTTP 429). Tắt hẳn; model vẫn chạy bằng cài đặt PyTorch thường.
+os.environ["USE_HUB_KERNELS"] = "NO"
 
 import torch                      # noqa: E402
 import torch.nn as nn             # noqa: E402
