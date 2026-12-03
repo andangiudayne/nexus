@@ -401,6 +401,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **B3:** thêm "vỏ" từ SWE-agent-trajectories (CC BY 4.0) và payload `llm_api` dài 20–400 KB (ghép nhiều lượt/nhiều session), sau cờ `--vo-dai`. Độ dài payload trung vị tăng từ 1.371 lên 4.299 ký tự (riêng `llm_api`: 5,3 KB → 93 KB). DL không sót TP nào trên test B3 và cả trên test mốc A1 (mục 10.1).
 - **B4, B5:** chưa làm. B4 cần người dùng đồng ý chạy script tải của CredData, hoặc có tài khoản BigQuery cho SecretBench; B5 không rõ license.
 - **Phần 4:** thêm cờ `--prowl/--issue/--buoc-gd1`; chạy giai đoạn 1 với toàn bộ Prowl (484.906 mẫu train, 20.000 bước, 59 phút). Trên cùng test với A1: DL PR-AUC 0,994, giảm 96,8% FP nhưng sót 3 TP, nên không giữ làm mặc định.
+- **C1 (DAPT):** MLM 2.000 bước trên 20 nghìn đoạn văn bản công khai không nhãn (chỉ split train). DL PR-AUC 0,991 nhưng sót 1 TP, giảm 57,8% FP, nên không giữ.
 
 ---
 
@@ -524,6 +525,23 @@ Kết quả (12.000 incident, `runs/gd2_ettin-encoder-32m_v2_n12000_b3`). Benchm
 
 - **Không giữ làm cấu hình mặc định:** trên cùng test với A1, PR-AUC và mức giảm FP tăng nhưng sót 3 TP. Cả 3 TP này đều thuộc nhóm có nhãn đáng ngờ hoặc bị mất bằng chứng do cách cắt cửa sổ (xem C5).
 - Với benchmark 30.000, DL không sót TP nào nhưng ngưỡng val thấp nên chỉ giảm 44,7% FP. B2 trên cùng benchmark: PR-AUC 0,999, 0 sót, giảm 92,0% FP.
+
+#### C. Hoàn thiện model
+
+Các thí nghiệm dưới đây cùng benchmark `pub_v2_n12000` (cùng val/test với A1, trừ khi ghi khác), cùng checkpoint giai đoạn 1 và cùng seed 2026. Tiêu chí giữ: TP sót trên test bằng 0 và giảm FP tốt hơn mốc.
+
+**C1. DAPT** (`code/dapt_du_lieu.py` → `code/dapt_mlm.py`):
+- Văn bản không nhãn, **chỉ lấy phần thuộc split train**: 20.053 đoạn, gồm cửa sổ benchmark 12.814, cấu hình 3.044, session 3.950 và lệnh CLI 245.
+- MLM 2.000 bước, batch 32, che 30%, trên GPU: loss 2,75 → khoảng 1,2–1,4. Sau đó huấn luyện lại giai đoạn 1–2 từ encoder đã DAPT (`models/ettin-encoder-32m-dapt`).
+
+| DL trên test | PR-AUC | TP sót | Giảm FP (%) |
+|---|---|---|---|
+| A1 (không DAPT) | 0,987 | 1 | 92,5 |
+| C1 (DAPT) | 0,991 | 1 | 57,8 |
+
+- PR-AUC val của giai đoạn 1 gần như không đổi (0,960 → 0,962). **Không giữ:** vẫn sót 1 TP và giảm FP thấp hơn mốc, thấp hơn cả khoảng dao động giữa các seed ở C6 (77,6–92,5%).
+- `dapt_mlm.py` nay chạy được trên GPU và có `--seed`. `chay_tat_ca.py` chấp nhận encoder tự huấn luyện trong `models/`: không cần có trong MANIFEST, chỉ cần có `.safetensors`.
+- Hạn chế: lệnh CLI (multivendor_cli) không chia split, vì chúng cũng xuất hiện trong FP của cả train lẫn test.
 
 ### 10.2 Bài học
 

@@ -57,7 +57,10 @@ def kiem_tra_tai_ve(encoders):
     m = json.loads(mf.read_text(encoding="utf-8"))
     can = ["zenodo_issue_reports_54k", "prowl_secrets", "egemma_synthetic", "batfish_configs", "netconfigqa21",
            "netpilot_labs", "claude_code_traces_mimo", "claude_code_traces_fable5", "multivendor_cli"]
-    can += [Path(e).name for e in encoders if (ROOT / "models").resolve() == Path(e).resolve().parent]
+    for e in encoders:   # encoder tải về phải có trong MANIFEST; encoder tự huấn luyện (ví dụ DAPT, C1) chỉ cần có .safetensors
+        p = Path(e).resolve()
+        if (ROOT / "models").resolve() == p.parent and (p.name in m or not list(p.glob("*.safetensors"))):
+            can.append(p.name)
     return [k for k in can if m.get(k, {}).get("trang_thai") != "OK"]
 
 

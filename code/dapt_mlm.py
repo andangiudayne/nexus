@@ -33,11 +33,15 @@ def main():
     ap.add_argument("--mask", type=float, default=0.3, help="tỉ lệ che (ModernBERT/mmBERT dùng 30%)")
     ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--seed", type=int, default=2026)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
+    random.seed(a.seed)
+    torch.manual_seed(a.seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     from transformers import AutoModelForMaskedLM, AutoTokenizer
     tok = AutoTokenizer.from_pretrained(a.encoder)
-    mlm = AutoModelForMaskedLM.from_pretrained(a.encoder)
+    mlm = AutoModelForMaskedLM.from_pretrained(a.encoder).to(device)
     mlm.train()
 
     texts = []
@@ -47,7 +51,7 @@ def main():
                 continue
             texts += [w["window"].replace("⟦", "").replace("⟧", "") for w in (r.get("windows") or [])]
     texts = [t for t in texts if len(t) > 40]
-    print(f"[i] {len(texts)} cửa sổ để DAPT")
+    print(f"[i] {len(texts)} cửa sổ để DAPT | device {device}")
     opt = torch.optim.AdamW(mlm.parameters(), lr=a.lr, weight_decay=0.01)
     special = set(tok.all_special_ids)
     t0 = time.time()
@@ -65,7 +69,7 @@ def main():
         ids[cand & (r < 0.8)] = tok.mask_token_id
         rnd = cand & (r >= 0.8) & (r < 0.9)
         ids[rnd] = torch.randint(len(tok), (int(rnd.sum()),))
-        loss = mlm(input_ids=ids, attention_mask=enc["attention_mask"], labels=labels).loss
+        loss = mlm(input_ids=ids.to(device), attention_mask=enc["attention_mask"].to(device), labels=labels.to(device)).loss
         loss.backward()
         torch.nn.utils.clip_grad_norm_(mlm.parameters(), 1.0)
         opt.step()
