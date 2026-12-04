@@ -420,6 +420,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
   - Script mới: `code/bang_nhieu_seed.py`. Chạy song song 4 thí nghiệm trên GPU (khoảng 12–15 phút mỗi run).
 - **N3 (ablation RQ3, nhãn v4, 3 seed mỗi cấu hình):** 15 run. Chỉ cấu hình chính thức và bản bỏ đặc trưng host giữ 0 TP sót ở cả 3 seed (giảm FP 98,2 ± 0,6% và 98,3 ± 0,4%). Tổng TP sót trên 3 seed: bỏ vector luật 3, chỉ attention 3, BCE 1, bỏ giai đoạn 1 là 5. Mọi TP bị sót đều là file test batfish vẫn là TP theo v4. Đặc trưng host không đóng góp đo được.
 - **N4 (đường recall – giảm FP, seed 2026):** thêm `code/duong_recall.py` và hình `docs/hinh/duong_recall_giam_fp.png`. Ở recall 100%, DL giảm 98,6% FP, TF-IDF 75,6%. Nới xuống recall mục tiêu 99% (sót 1/211 TP) thì TF-IDF lên 97,9%, DL 98,9%. Khoảng cách giữa DL và TF-IDF chủ yếu nằm ở vài TP khó cuối cùng.
+- **N5 (tổng quát hoá sang hãng chưa thấy, Juniper chỉ có ở test, 3 seed):** cửa sổ v2 giảm số TP Juniper DL bỏ sót (C7 cũ: 7/334; nhãn v2 + cửa sổ v2: 0/0/5; nhãn v4 + cửa sổ v2: 0/0/0 trên 308). Nhưng trên nhãn v4, giảm FP của DL rất bất ổn (96,7 / 22,1 / 82,6%). TF-IDF ổn định nhất (0 sót, 97,6%). DL + TF-IDF sót đúng 1 TP Juniper ở cả 3 seed (98,5–98,9%). Thêm cờ `--them-tfidf` cho `code/tong_quat_hoa.py`.
 
 ---
 
@@ -801,6 +802,36 @@ Cấu hình chính thức seed 2026 (`runs/n2_v4_cs2_s2026/best`), benchmark `pu
 - Với DL, nới từ 100% xuống 95% chỉ thêm 1,2 điểm giảm FP mà sót 5 TP. Ở bài toán này, sót TP đắt hơn nhiều so với vài FP, nên ngưỡng recall 100% là hợp lý.
 - Kết quả chỉ của một seed. Ở N2, giảm FP của DL tại recall 100% dao động 95,0–98,6% theo seed.
 - Thêm `matplotlib` vào `requirements.txt` (chỉ cần khi vẽ hình với `--hinh`).
+
+**N5. Tổng quát hoá sang hãng chưa thấy** (`code/tong_quat_hoa.py --them-tfidf`, bảng gộp `runs/n5_bang.md`)
+
+*Thiết lập:* như C7, `--giu-rieng-hang juniper`: mọi cấu hình Juniper công khai (562 file) và bộ sinh Junos chỉ nằm trong test. Train và val không có Juniper. Có ba thiết lập:
+- **C7 cũ** (nhãn v2, cửa sổ cũ, `runs/c7_giu_juniper`): đánh giá lại với `--ket-hop` vào `danh_gia_ket_hop/`, không đổi thư mục `danh_gia/` cũ. Số của DL và TF-IDF khớp C7 (DL sót 7, 65,6%; TF-IDF 0 sót, 86,8%).
+- **N5b** (nhãn v2, cửa sổ v2, benchmark mới `pub_v2_cs2_n12000_c7`): thêm vào để tách riêng tác dụng của cửa sổ v2. Đã kiểm tra: cùng 12.000 id, cùng payload, vector luật và nhãn với benchmark của C7; chỉ khác cửa sổ (8.022 incident có cửa sổ khác).
+- **N5** (nhãn v4, cửa sổ v2, `pub_v4_cs2_n12000_c7`): cấu hình chính thức theo `NUOC_RUT_17_12.md`.
+
+N5 và N5b chạy 3 seed (2026, 1, 2); C7 cũ chỉ có 1 seed. `--them-tfidf` tính lại điểm TF-IDF trên test và lấy ngưỡng từ `ket_qua.json`. Tổng TP sót và giảm FP tính lại khớp với `ket_qua.json` ở mọi run.
+
+| Thiết lập | Seed | TP Juniper (test) | DL: sót Juniper / sót tổng / giảm FP % | TF-IDF: sót Juniper / sót tổng / giảm FP % | DL + TF-IDF: sót Juniper / sót tổng / giảm FP % |
+|---|---|---|---|---|---|
+| C7 cũ: nhãn v2, cửa sổ cũ | 2026 | 334 | 7 / 7 / 65,6 | 0 / 0 / 86,8 | 0 / 0 / 95,2 |
+| N5b: nhãn v2, cửa sổ v2 | 2026 | 334 | 0 / 0 / 99,1 | 3 / 3 / 99,3 | 1 / 1 / 99,1 |
+| | 1 | 334 | 0 / 0 / 98,9 | 3 / 3 / 99,3 | 0 / 0 / 99,4 |
+| | 2 | 334 | **5** / 5 / 99,1 | 3 / 3 / 99,3 | 3 / 3 / 99,4 |
+| N5: nhãn v4, cửa sổ v2 | 2026 | 308 | 0 / 1 / 96,7 | 0 / 0 / 97,6 | 1 / 1 / 98,9 |
+| | 1 | 308 | 0 / 0 / **22,1** | 0 / 0 / 97,6 | 1 / 1 / 98,5 |
+| | 2 | 308 | 0 / 0 / 82,6 | 0 / 0 / 97,6 | 1 / 1 / 98,8 |
+
+TF-IDF không phụ thuộc seed nên giống nhau trong cùng thiết lập.
+
+**Trả lời câu hỏi "cửa sổ v2 có làm DL bớt sót trên hãng chưa thấy không?":** có, nhưng không chắc chắn.
+- Giữ nhãn v2, chỉ đổi cửa sổ: DL sót 0, 0 và 5 TP Juniper trên 3 seed, so với 7 ở C7 (1 seed). 2/3 seed hết sót, seed 2 vẫn sót 5. Giảm FP tăng mạnh: từ 65,6% lên khoảng 99%.
+- Với nhãn v4, DL không sót TP Juniper nào ở cả 3 seed. Ở seed 2026, DL sót 1 TP Palo Alto (`pub-011336`, điểm 0,0109, ngưỡng 0,0110).
+- **Nhưng giảm FP của DL trên nhãn v4 rất bất ổn** (96,7 / 22,1 / 82,6%). Ở seed 1, ngưỡng recall 100% bị một TP val điểm rất thấp kéo xuống 0,0015 (ngưỡng recall 99% là 0,019). Val không có Juniper, nên ngưỡng bị kéo xuống không phải do TP Juniper. Đây là độ bất ổn của ngưỡng recall 100% đã thấy ở N2 (bài học 7), ở đây còn mạnh hơn.
+- **TF-IDF ổn định nhất trên nhãn v4:** 0 sót, 97,6%. Trên nhãn v2 + cửa sổ v2, TF-IDF lại sót 3 TP Juniper.
+- **DL + TF-IDF** sót đúng 1 TP Juniper ở cả 3 seed trên nhãn v4 (seed 2026: `pub-002554`, file test Junos của batfish; DL 0,071, TF-IDF 0,141; trung bình dưới ngưỡng kết hợp 0,240). Giảm FP ổn định 98,5–98,9%.
+- Kết luận: với hãng chưa thấy, chưa có phương pháp nào vừa 0 sót vừa ổn định ở mọi thiết lập. Cửa sổ v2 là cải thiện rõ nhất cho DL. Với nhãn v4 nên giữ TF-IDF làm lưới an toàn, hoặc thêm dữ liệu của hãng mới trước khi tin hoàn toàn vào DL.
+- Sự cố khi chạy: hai hàng đợi seed 1 và 2 khởi động cùng lúc lúc 16:50 không chạy (không có log). Khởi động lại lần lượt lúc 22:49 thì chạy bình thường. Nguyên nhân chưa rõ; kết quả không bị ảnh hưởng.
 
 ### 10.2 Bài học
 
