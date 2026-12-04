@@ -107,6 +107,8 @@ Sau mỗi phần, báo ngắn gọn: đã làm gì, số đo (trước/sau), l�
 
 ## Phần 7. NƯỚC RÚT đến hạn nộp bản cuối 17/12/2026 (làm sau khi xong phần 0–6)
 
+> Bản chi tiết, có lệnh chạy cụ thể: **[NUOC_RUT_17_12.md](NUOC_RUT_17_12.md)**. Nếu hai file khác nhau, làm theo file đó.
+
 Phần 0–6 đã xong ngày 03/12/2026 (kết quả ở mục 10 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` và trong `BAO_CAO_CHI_TIET_VA_PHAN_TICH.md`). Người dùng đã chốt: **bỏ B4 (CredData) và RQ2**, chỉ ghi vào "hướng phát triển". **Thí nghiệm phải xong trước 12/12**; từ 13/12 trở đi chỉ viết báo cáo.
 
 Làm theo thứ tự. Mỗi mục là một commit riêng và cập nhật mục 9–10.
