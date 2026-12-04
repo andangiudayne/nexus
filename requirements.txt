@@ -11,3 +11,5 @@ openpyxl
 numpy
 # Tuỳ chọn, chỉ cần cho C8 (xuất ONNX, đo độ trễ CPU — code/xuat_onnx.py):
 #   pip install onnx onnxruntime onnxscript
+# N4 (code/duong_recall.py --hinh): vẽ đường recall – giảm FP
+matplotlib

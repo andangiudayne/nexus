@@ -419,6 +419,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
   - *Nhãn v2:* ngược lại, DL + TF-IDF tốt nhất (96,7 ± 4,7%, 0 sót), DL đơn lẻ 70,5 ± 12,4%.
   - Script mới: `code/bang_nhieu_seed.py`. Chạy song song 4 thí nghiệm trên GPU (khoảng 12–15 phút mỗi run).
 - **N3 (ablation RQ3, nhãn v4, 3 seed mỗi cấu hình):** 15 run. Chỉ cấu hình chính thức và bản bỏ đặc trưng host giữ 0 TP sót ở cả 3 seed (giảm FP 98,2 ± 0,6% và 98,3 ± 0,4%). Tổng TP sót trên 3 seed: bỏ vector luật 3, chỉ attention 3, BCE 1, bỏ giai đoạn 1 là 5. Mọi TP bị sót đều là file test batfish vẫn là TP theo v4. Đặc trưng host không đóng góp đo được.
+- **N4 (đường recall – giảm FP, seed 2026):** thêm `code/duong_recall.py` và hình `docs/hinh/duong_recall_giam_fp.png`. Ở recall 100%, DL giảm 98,6% FP, TF-IDF 75,6%. Nới xuống recall mục tiêu 99% (sót 1/211 TP) thì TF-IDF lên 97,9%, DL 98,9%. Khoảng cách giữa DL và TF-IDF chủ yếu nằm ở vài TP khó cuối cùng.
 
 ---
 
@@ -778,6 +779,28 @@ TP bị DL sót (điểm < ngưỡng recall 100% chọn trên val). Tất cả l
 - **Đặc trưng host không đóng góp đo được** trên benchmark này: bỏ đi cho kết quả ngang cấu hình chính thức (98,3 ± 0,4%). Điều này hợp lý: bộ sinh chọn kênh gửi (và từ đó host đích) theo **cùng một phân bố** cho TP và FP (`CARRIER_P`), trừ một nửa "nhiễu web" FP gửi tới telemetry. Vì thế host gần như không mang thông tin về nhãn. Trên dữ liệu thật, host có thể có ích; chưa kiểm chứng được.
 - Khác biệt chỉ là 1–5 TP trên 3 × 211 TP, với 3 seed. Đây là xu hướng, chưa phải kết luận chắc về mặt thống kê.
 - Ghi chú cài đặt: với `--no-rules`, `--no-host` và `--pooling attn`, đầu phân loại có kích thước đầu vào khác giai đoạn 1, nên 1 tensor của đầu không nạp được từ `--init` và được khởi tạo mới (log: nạp 77/78, 78/79, 79/80 tham số). Encoder vẫn nạp đủ. BCE (cùng kiến trúc với cấu hình chính thức) nạp đủ 80/80.
+
+**N4. Đường recall – giảm FP** (`code/duong_recall.py` → `runs/n4_duong_recall/`, hình `docs/hinh/duong_recall_giam_fp.png`)
+
+Cấu hình chính thức seed 2026 (`runs/n2_v4_cs2_s2026/best`), benchmark `pub_v4_cs2_n12000`. Script tính lại điểm DL và TF-IDF (B2) giống hệt `evaluate.py`; DL + TF-IDF là trung bình xác suất. Ngưỡng chọn trên **val** (221 TP) theo recall mục tiêu, đo trên **test** (211 TP, 1.736 FP). Ở recall 100%, số khớp với `ket_qua.json` của N2.
+
+| Phương pháp | Recall mục tiêu (val) | Recall test | TP sót (test) | Giảm FP test (%) |
+|---|---|---|---|---|
+| DL | 100% | 1,0000 | 0/211 | **98,6** |
+| DL | 99% | 0,9953 | 1/211 | 98,9 |
+| DL | 95% | 0,9763 | 5/211 | 99,8 |
+| TF-IDF (B2) | 100% | 1,0000 | 0/211 | 75,6 |
+| TF-IDF (B2) | 99% | 0,9953 | 1/211 | 97,9 |
+| TF-IDF (B2) | 95% | 0,9716 | 6/211 | 99,2 |
+| DL + TF-IDF | 100% | 1,0000 | 0/211 | 88,5 |
+| DL + TF-IDF | 99% | 0,9953 | 1/211 | 98,8 |
+| DL + TF-IDF | 95% | 0,9810 | 4/211 | 99,7 |
+
+**Nhận xét:**
+- Ở recall 100%, DL hơn TF-IDF 23 điểm phần trăm (98,6% so với 75,6%). Chỉ cần chấp nhận sót 1 TP (recall mục tiêu 99%), TF-IDF đã lên 97,9%, khoảng cách còn 1 điểm. Lợi thế của DL chủ yếu nằm ở việc giữ được vài TP khó cuối cùng mà không phải hạ ngưỡng.
+- Với DL, nới từ 100% xuống 95% chỉ thêm 1,2 điểm giảm FP mà sót 5 TP. Ở bài toán này, sót TP đắt hơn nhiều so với vài FP, nên ngưỡng recall 100% là hợp lý.
+- Kết quả chỉ của một seed. Ở N2, giảm FP của DL tại recall 100% dao động 95,0–98,6% theo seed.
+- Thêm `matplotlib` vào `requirements.txt` (chỉ cần khi vẽ hình với `--hinh`).
 
 ### 10.2 Bài học
 
