@@ -412,6 +412,9 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **C7:** topology LabD chưa thấy: 0/18 TP sót. Khi giữ riêng Juniper cho test (`--giu-rieng-hang juniper`), DL sót 7/334 TP Juniper, còn TF-IDF không sót TP nào. DL tổng quát hoá sang hãng mới kém hơn TF-IDF.
 - **C8:** xuất ONNX (lệch điểm tối đa 2,7e-6). Đầu-cuối trên CPU 4 luồng: trung bình 105 ms, p95 229 ms mỗi incident. ONNX và INT8 không nhanh hơn PyTorch trên CPU này; INT8 làm lệch điểm nên không dùng.
 
+**04/12/2026 – Nước rút đến hạn 17/12 (`NUOC_RUT_17_12.md`).**
+- **N1 (nhãn v4):** thêm cờ `--nhan-v4`. Đoạn cấu hình công khai không có giá trị bí mật chỉ là TP khi dài ≥ 10 dòng **và** có định danh hạ tầng thật (IP RFC 1918, hoặc hostname/neighbor không phải tên mẫu). Cờ chỉ đổi nhãn, không đổi incident: 249 TP thành FP (train 185 / val 31 / test 33). 246 trong số đó là file test parser batfish, kể cả `pub-001089` và `pub-005176`. Xem bằng mắt 20 mẫu ngẫu nhiên: cả 20 đều đúng định nghĩa.
+
 ---
 
 ## 10. Kết quả hiện có và bài học
@@ -663,6 +666,51 @@ Kết quả trên test (cửa sổ v2 dùng **cùng incident** với A1; nhãn v
 - Trên CPU này, ONNX Runtime **không nhanh hơn** PyTorch. Lượng tử hoá INT8 không nhanh hơn mà còn làm điểm lệch tới 0,33 (trung bình 0,009). Ngưỡng recall 100% rất nhạy, nên **không khuyên dùng INT8**.
 - Độ trễ gần như tỉ lệ với số cửa sổ (mỗi cửa sổ khoảng 192 token). Phần regex và tokenize chỉ tốn vài ms.
 - Hạn chế: phần đầu-cuối chạy trên 12.000 ký tự đầu của payload (bản lưu trong benchmark), chưa đo trên payload hàng trăm KB của B3.
+
+#### N. Nước rút đến hạn 17/12/2026
+
+**N1. Nhãn v4** (`build_public_bench.py --nhan-v4`, `code/so_sanh_nhan.py`)
+
+*Quy tắc:* như nhãn v2 (cờ `--nhan-v4` đã gồm `--nhan-v2`), riêng đoạn cấu hình công khai **không có giá trị bí mật** thì chỉ là TP khi đủ cả hai điều kiện:
+1. dài ≥ 10 dòng cấu hình;
+2. có định danh hạ tầng thật: IP RFC 1918 ở bất kỳ dòng nào, hoặc hostname/sysname/neighbor **không phải tên mẫu**.
+
+Nếu không đủ, đoạn đó là FP. "Giá trị bí mật" dùng danh sách placeholder rộng của nhãn v3, nên `COMMUNITY`, `public` hay `private` cũng tính là mẫu.
+
+*Tên mẫu* (hàm `la_ten_mau`) là tên rơi vào một trong các trường hợp sau:
+- chỉ gồm vai trò cộng số (R1, PE6, Leaf10, ASBR2…);
+- có một từ là tên hãng hoặc nền tảng, giao thức hoặc tính năng, hay từ chỉ mẫu (test, lab, example…);
+- có từ 4 từ trở lên;
+- không có chữ số nào.
+
+Quy tắc được chỉnh theo dữ liệu, vì lần đầu nó bỏ sót chính `pub-001089`: hostname của file test batfish là tên bài test (`preprocess-apply-groups-except-and-priority`), không phải tên mẫu ngắn. Sau khi chỉnh:
+
+| Nguồn | File có hostname | Bị coi là tên thật |
+|---|---|---|
+| batfish_configs | 1.389 | 2 (`lhr-border-02`, `bms01-bprod.nae07`) |
+| netconfigqa21 | 100 | 0 |
+| netpilot_labs | 47 | 3 (`BRA-R1`, `BRB-R1`, `HQ-R1`) |
+
+*Không dùng điều kiện v3(b)* ("chuỗi khớp luật phải nằm trong chính nội dung TP"). Khi thử, v3(b) đổi thêm 2 TP có IP RFC 1918 (ví dụ `router-id 10.10.10.1`) thành FP, chỉ vì luật neo đầu dòng không khớp. Như vậy là trái với chính quy tắc v4.
+
+*Cách cài:* chỉ đổi nhãn khi ghi ra; mọi lần gọi bộ sinh ngẫu nhiên giữ nguyên như nhãn v2. Nhờ vậy `pub_v4_cs2_n12000` có **cùng 12.000 incident** với `pub_v2_n12000_c5` (nhãn v2 + cửa sổ v2), giống nhau về payload, vector luật và cửa sổ (`so_sanh_nhan.py`: 0 incident khác nội dung). Hai benchmark chỉ khác nhãn. Danh sách TP bị đổi kèm đoạn cấu hình gốc nằm ở `v4_doi_nhan.jsonl`.
+
+Lệnh: `python -I -X utf8 code\build_public_bench.py --n 12000 --nhan-v4 --cua-so-v2 --out data\processed\pub_v4_cs2_n12000` (2,0 phút).
+
+| | Nhãn v2 (`pub_v2_n12000_c5`) | Nhãn v4 (`pub_v4_cs2_n12000`) | TP → FP |
+|---|---|---|---|
+| Train (8.489 incident) | 1.557 TP | 1.372 TP | 185 |
+| Val (1.564) | 252 TP | 221 TP | 31 |
+| Test (1.947) | 244 TP | 211 TP | 33 |
+| **Tổng** | 2.053 TP | 1.804 TP | **249 (12,1%)** |
+
+- Theo nguồn: 246 file test parser batfish, 3 cấu hình lab netpilot (IP dải tài liệu RFC 5737 hoặc CGNAT 100.64/10, không có IP RFC 1918). Không có FP nào thành TP. TP do bộ sinh giữ nguyên.
+- Các TP mà mọi backbone đều sót ở A1–C6 đều chuyển thành FP: `pub-001089`, `pub-005176`, `pub-008988` (test), `pub-010061` (val).
+- **Xem bằng mắt 20 mẫu bị đổi** (chọn ngẫu nhiên, seed 17, `runs/n1_nhan_v4/mau_xem_bang_mat.txt`): **20/20 đúng định nghĩa v4**, 0 sai. Cả 20 mẫu đều không có giá trị bí mật và không có IP RFC 1918.
+  - 19 mẫu là file test parser, hostname là tên bài test (`firewall-policer`, `nxos_monitor`, `acl`…).
+  - 1 mẫu ranh giới: `pub-005103` (`as3core1`) là cấu hình mạng demo của batfish, dùng IP công khai `3.10.1.1`. Theo định nghĩa v4 thì đây là FP, nhưng có thể tranh luận vì nó trông giống cấu hình thiết bị thật.
+- Một bộ 20 mẫu ngẫu nhiên khác, lấy ở bản dựng trước khi bỏ v3(b), cũng cho 20/20 đúng.
+- Hạn chế: "định danh thật" được nhận diện bằng heuristic trên tên. Một thiết bị thật đặt tên không có số, ví dụ `CORE`, sẽ bị coi là tên mẫu.
 
 ### 10.2 Bài học
 

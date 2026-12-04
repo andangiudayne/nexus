@@ -324,6 +324,83 @@ def noi_dung_tp_thay_duoc(noi_dung, mode, rules_base):
     return any(rx.search(view) for _, g, rx in rules_base)
 
 
+# ------------------------------------------------------------------ (N1) nhãn v4
+# IP RFC 1918 ở BẤT KỲ ngữ cảnh nào (G25 chỉ bắt trong dòng address/host/neighbor). Dải tài liệu RFC 5737, 1.1.1.1,
+# 2001:db8::/32 không thuộc RFC 1918 nên tự nhiên không được tính.
+_RFC1918 = re.compile(r"(?<![\d.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?![\d.])")
+_DONG_TEN = re.compile(r"(?im)^\s*(?:set\s+system\s+host-name|host-name|hostname|sysname|switchname)\s+[\"']?([A-Za-z0-9_.\-]+)")
+_DONG_NEIGHBOR = re.compile(r"(?i)\bneighbor\s+([A-Za-z][A-Za-z0-9_.\-]*)([^\n]*)")
+# Tên mẫu (1): cả tên chỉ là vai trò chung + số/chữ ngắn (router1, R1, sw2, PE6, Leaf10, spine-01, ASBR2, ACC1, dut...).
+_TEN_VAI_TRO_SO = re.compile(
+    r"(?i)^(?:r|rtr|router|sw|switch|s|pe|ce|p|leaf|spine|fw|firewall|host|device|node|dut|core|edge|border|agg|tor|"
+    r"asbr|abr|rr|acc|access|dist|isp|isp[a-z]|inet|wan|lan|hq|br[a-z]?|site|branch|server|client|peer|cpe)[-_.]?\d*[a-z]?$")
+# Tên mẫu (2): có một từ là tên hãng/nền tảng, giao thức/tính năng cấu hình, hoặc từ chỉ mẫu/thử nghiệm. Đây là kiểu tên
+# file test parser (vd. batfish: "ios-ospf-process-inference", "aristaOspfCost", "nxos_bgp_2"), không phải thiết bị thật.
+_TU_MAU = set((
+    "example test tests testing lab sample samples demo foo bar baz dummy localhost default defaults template templates "
+    "changeme name hostname my unnamed none null "
+    "cisco ios iosxr xr nxos nx nexus asa csr juniper junos jnpr vmx vsrx srx mx qfx arista eos ceos veos huawei vrp nokia "
+    "sros paloalto panorama pan fortinet fortigate f5 bigip imish cumulus vyos frr mikrotik checkpoint "
+    "bgp ospf ospfv3 eigrp isis rip pim msdp igmp vrrp hsrp glbp bfd lldp cdp evpn vxlan vlan vlans vrf vrfs mpls ldp "
+    "rsvp nat acl acls ipsec ike isakmp snmp ntp aaa tacacs radius syslog logging dhcp dns qos cos policer "
+    "route routes routing map maps policy policies prefix filter filters firewall zone zones interface interfaces "
+    "address addresses object objects group groups apply preprocess parsing parser parse ref refs reference references "
+    "structured service services application applications class keyring keyrings neighbor neighbors static tunnel "
+    "tunnels redistribute redistribution community communities list lists warn inactive validation normalization "
+    "v gh rfc as vpn l acos abf ha metric add subtract myhostname ipv"
+).split())
+
+
+def _tu_cua_ten(ten):
+    """Tách tên thành các từ: theo - _ . và theo chữ hoa kiểu camelCase; bỏ phần chỉ có số."""
+    tu = []
+    for p in re.split(r"[-_.]+", ten):
+        tu += re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", p)
+    return [t.lower() for t in tu if not t.isdigit()]
+
+
+def la_ten_mau(ten):
+    """(N1) Tên thiết bị mẫu / tên file test, không phải định danh hạ tầng thật.
+    Tên không có chữ số nào cũng coi là mẫu: thiết bị thật hầu như luôn đánh số (core-dc1-02, lhr-border-02), còn tên
+    toàn chữ thường là tên mô tả bài test (storm-control, virtual-router) hoặc tên vai trò trong lab (CORE, ISP)."""
+    if _TEN_VAI_TRO_SO.match(ten) or not re.search(r"\d", ten):
+        return True
+    tu = _tu_cua_ten(ten)
+    return not tu or any(t in _TU_MAU for t in tu) or len(tu) >= 4
+
+
+def co_gia_tri_bi_mat(t, rules_base, ph):
+    """Có chuỗi khớp luật ngoài G01–G07 mà không phải placeholder (cùng định nghĩa với la_tp_that)."""
+    return any(not ph.search(m.group(0)) for name, g, rx in rules_base if name not in HEADER_RULES for m in rx.finditer(t))
+
+
+def co_dinh_danh_ha_tang(t):
+    """(N1) Có thông tin định danh hạ tầng thật: IP RFC 1918, hoặc hostname/sysname/neighbor không phải tên mẫu."""
+    if _RFC1918.search(t):
+        return True
+    if any(not la_ten_mau(m.group(1)) for m in _DONG_TEN.finditer(t)):
+        return True
+    return any(not la_ten_mau(m.group(1)) and not re.search(r"(?i)\bpeer[- ]?group\b|\bgroup\b", m.group(2))
+               for m in _DONG_NEIGHBOR.finditer(t))
+
+
+def ly_do_doi_nhan_v4(chunk_cfg, rules_base):
+    """(N1, cờ --nhan-v4) Trả về lý do nếu TP phải đổi thành FP, None nếu giữ TP.
+    chunk_cfg: đoạn cấu hình công khai (None nếu TP do bộ sinh -> giữ nguyên). Nếu đoạn không có giá trị bí mật
+    (placeholder hiểu theo v3(a): COMMUNITY/PASSWORD/public/private cũng là mẫu) thì chỉ là TP khi
+    >= MIN_CFG_LINES dòng cấu hình VÀ có định danh hạ tầng thật.
+    Không dùng v3(b) ("chuỗi khớp luật phải nằm trong nội dung TP"): khi thử, v3(b) đổi cả đoạn cấu hình có IP RFC 1918
+    (vd. router-id 10.10.10.1) thành FP chỉ vì luật neo đầu dòng không khớp — trái với chính quy tắc v4."""
+    if chunk_cfg is None or co_gia_tri_bi_mat(chunk_cfg, rules_base, _PH3):
+        return None
+    dong = [ln for ln in chunk_cfg.splitlines() if ln.strip() and not ln.strip().startswith(("!", "#"))]
+    if len(dong) < MIN_CFG_LINES:
+        return "cfg_ngan_chi_placeholder"
+    if not co_dinh_danh_ha_tang(chunk_cfg):
+        return "cfg_dai_khong_dinh_danh"
+    return None
+
+
 def cfg_ngan_khong_bi_mat(rng, cfg, rules_base):
     """(B1, cờ --fp-cfg-ngan) FP khó từ cấu hình THẬT công khai: đoạn ngắn 3–9 dòng quanh một dòng định danh
     (hostname/sysname/set version/banner, G01–G07) mà KHÔNG khớp luật nào khác (không bí mật, không IP nội bộ)
@@ -501,7 +578,13 @@ def main():
                          "(b) TP phải có chuỗi khớp luật nằm trong chính nội dung TP (đúng dạng trong payload)")
     ap.add_argument("--cua-so-v2", action="store_true",
                     help="(C5) cắt cửa sổ kiểu mới: chuỗi khớp ở mép cửa sổ khác vẫn được cửa sổ riêng (không đổi nhãn)")
+    ap.add_argument("--nhan-v4", action="store_true",
+                    help="(N1) quy tắc nhãn v4 (đã gồm --nhan-v2): ĐỔI NHÃN TP->FP, không đổi incident. Đoạn cấu hình "
+                         "không có giá trị bí mật (placeholder theo v3) chỉ là TP khi >= 10 dòng VÀ có định danh hạ tầng "
+                         "thật (IP RFC 1918, hostname/sysname/neighbor không phải tên mẫu). Ghi thêm v4_doi_nhan.jsonl")
     a = ap.parse_args()
+    if a.nhan_v4 and a.nhan_v3:
+        sys.exit("[!] --nhan-v4 đã gồm phần cần thiết của v3; không bật cùng --nhan-v3.")
     rng = random.Random(a.seed)
     rules = C.load_rules()
     rules_base = [r for r in rules if r[1] == "base"]
@@ -565,12 +648,14 @@ def main():
             pools[sp]["sess"] = sessions
 
     out = {"train": [], "val": [], "test": []}
+    v4_doi = []                            # (N1) các TP bị nhãn v4 đổi thành FP, kèm đoạn cấu hình gốc để xem bằng mắt
     stats = Counter()
     tries = 0
     while sum(len(v) for v in out.values()) < a.n and tries < a.n * 4:
         tries += 1
         label = int(rng.random() < a.pos)
         meta = {}
+        chunk_cfg = None                   # (N1) đoạn cấu hình công khai gốc, trước khi bọc/ghép nhiễu
         # --- nội dung chính
         if label == 1:
             inj = None
@@ -578,11 +663,13 @@ def main():
                 sp_cfg = rng.choice(["train"] * 70 + ["val"] * 15 + ["test"] * 15)
                 cand = pools[sp_cfg]["cfg_hit"] or cfg_hit
                 cfg = rng.choice(cand)
-                inj = config_chunk(rng, cfg, rules_base, nhan_v2=a.nhan_v2 or a.nhan_v3, ph=_PH3 if a.nhan_v3 else None)
+                inj = config_chunk(rng, cfg, rules_base, nhan_v2=a.nhan_v2 or a.nhan_v3 or a.nhan_v4,
+                                   ph=_PH3 if a.nhan_v3 else None)
                 if inj is None:
                     stats["cfg_khong_cat_duoc->dung_bo_sinh"] += 1
                 else:
                     kind, group, split = f"cfg_cong_khai:{cfg['family']}", "cfg:" + cfg["path"], cfg["split"]
+                    chunk_cfg = inj
             if inj is None:
                 kind, fn = S.chon(rng, S.POSITIVE_GENS)
                 inj = fn(rng)
@@ -628,9 +715,15 @@ def main():
         if a.nhan_v3 and label == 1 and not noi_dung_tp_thay_duoc(noi_dung_tp, meta.get("mode"), rules_base):
             stats["v3_bo_tp_bang_chung_khong_khop_luat"] += 1
             continue
+        label_ra = label                   # (N1) chỉ đổi nhãn ghi ra; mọi lần gọi rng ở trên giữ nguyên như nhãn v2
+        if a.nhan_v4 and label == 1:
+            ly_do = ly_do_doi_nhan_v4(chunk_cfg, rules_base)
+            if ly_do:
+                label_ra = 0
+                meta["v4_doi_nhan"] = ly_do
         rec = {"id": f"pub-{len(out['train']) + len(out['val']) + len(out['test']):06d}", "source": "pub:" + kind,
-               "dest_host": rng.choice(HOSTS[carrier]), "channel": "web_post", "text": text, "label": label,
-               "label_soft": float(label), "label_src": "synthetic",
+               "dest_host": rng.choice(HOSTS[carrier]), "channel": "web_post", "text": text, "label": label_ra,
+               "label_soft": float(label_ra), "label_src": "synthetic",
                "group": group + "|" + sess["key"], "meta": {**meta, "kind": kind, "carrier": carrier, "session": sess["key"]}}
         rec = C.featurize_record(rec, rules, k=a.k, width=a.width, cua_so_v2=a.cua_so_v2)
         if rec["n_base_hits"] == 0:      # hệ thống DLP sẽ không tạo incident -> không thuộc bài toán
@@ -639,14 +732,21 @@ def main():
         rec["text_len"] = len(text)
         rec["text"] = text[:12000]       # giữ phần đầu để xem; vector luật + cửa sổ đã tính trên toàn văn
         out[split].append(rec)
-        stats[f"{split}:{label}"] += 1
-        stats[f"kind:{kind}:{label}"] += 1
-        stats[f"carrier:{carrier}:{label}"] += 1
+        if label_ra != label:
+            stats[f"v4_doi_nhan:{meta['v4_doi_nhan']}"] += 1
+            stats[f"v4_doi_nhan_{split}"] += 1
+            v4_doi.append({"id": rec["id"], "split": split, "kind": kind, "ly_do": meta["v4_doi_nhan"],
+                           "doan_cfg": chunk_cfg})
+        stats[f"{split}:{label_ra}"] += 1
+        stats[f"kind:{kind}:{label_ra}"] += 1
+        stats[f"carrier:{carrier}:{label_ra}"] += 1
 
     od = Path(a.out)
     for sp, rows in out.items():
         rng.shuffle(rows)
         C.write_jsonl(od / f"{sp}.jsonl", rows)
+    if a.nhan_v4:
+        C.write_jsonl(od / "v4_doi_nhan.jsonl", v4_doi)
     ex = od / "examples"
     ex.mkdir(parents=True, exist_ok=True)
     for lab in (1, 0):
