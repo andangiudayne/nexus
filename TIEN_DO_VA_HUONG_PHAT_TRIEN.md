@@ -418,6 +418,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
   - *Nhãn v4:* DL đơn lẻ không sót TP nào ở cả 5 seed, giảm FP 97,5 ± 1,5%; TF-IDF chỉ giảm 75,6%. DL + TF-IDF kém DL (91,7 ± 6,6%, sót 1 TP ở seed 1).
   - *Nhãn v2:* ngược lại, DL + TF-IDF tốt nhất (96,7 ± 4,7%, 0 sót), DL đơn lẻ 70,5 ± 12,4%.
   - Script mới: `code/bang_nhieu_seed.py`. Chạy song song 4 thí nghiệm trên GPU (khoảng 12–15 phút mỗi run).
+- **N3 (ablation RQ3, nhãn v4, 3 seed mỗi cấu hình):** 15 run. Chỉ cấu hình chính thức và bản bỏ đặc trưng host giữ 0 TP sót ở cả 3 seed (giảm FP 98,2 ± 0,6% và 98,3 ± 0,4%). Tổng TP sót trên 3 seed: bỏ vector luật 3, chỉ attention 3, BCE 1, bỏ giai đoạn 1 là 5. Mọi TP bị sót đều là file test batfish vẫn là TP theo v4. Đặc trưng host không đóng góp đo được.
 
 ---
 
@@ -751,6 +752,32 @@ Lệnh: `python -I -X utf8 code\build_public_bench.py --n 12000 --nhan-v4 --cua-
   - Như vậy, trên v4 TF-IDF kéo điểm của DL xuống, đúng ở loại TP mà nhãn v4 giữ lại.
 - Độ lệch chuẩn giảm FP vẫn lớn (±1,5 đến ±12,4 điểm), nên mọi so sánh cần nhiều seed (bài học 7).
 - **Cấu hình khuyên dùng** khi nhận định nghĩa nhãn v4: cửa sổ v2 + DL đơn lẻ. Với nhãn v2: cửa sổ v2 + `--ket-hop`. Báo cáo cuối kỳ lấy nhãn v4 làm bảng chính và nhãn v2 làm bảng đối chiếu.
+
+**N3. Ablation (RQ3)** (`runs/n3_<cấu hình>_s{2026,1,2}`, bảng gộp `runs/n3_bang/BANG.md`)
+
+Benchmark `pub_v4_cs2_n12000`. Mỗi cấu hình chỉ đổi **một** thứ so với cấu hình chính thức ở N2, chạy 3 seed (2026, 1, 2), đánh giá `--ket-hop`. Dòng "chính thức" là 3 run N2 cùng seed (`runs/n2_v4_cs2_s{2026,1,2}`), nên giảm FP khác chút so với trung bình 5 seed ở N2. Test có 211 TP và 1.736 FP; TF-IDF (B2) không phụ thuộc seed, giảm FP 75,6%, 0 sót.
+
+| Cấu hình (thay đổi) | DL: PR-AUC | DL: TP sót (2026/1/2) | DL: giảm FP % (TB ± ĐLC) | DL: nhỏ nhất – lớn nhất | DL + TF-IDF: TP sót | DL + TF-IDF: giảm FP % |
+|---|---|---|---|---|---|---|
+| **Chính thức** | 0,9983 ± 0,0001 | **0/0/0** | **98,2 ± 0,6** | 97,5 – 98,6 | 0/1/0 | 93,0 ± 4,8 |
+| Bỏ vector luật (`--no-rules`) | 0,9978 ± 0,0009 | 1/0/2 | 96,6 ± 3,2 | 92,9 – 98,6 | 0/0/0 | 93,4 ± 4,5 |
+| Bỏ đặc trưng host (`--no-host`) | 0,9985 ± 0,0004 | **0/0/0** | **98,3 ± 0,4** | 97,9 – 98,7 | 0/0/0 | 90,4 ± 6,5 |
+| Chỉ attention pooling (`--pooling attn`) | 0,9977 ± 0,0002 | 3/0/0 | 96,8 ± 1,6 | 95,6 – 98,6 | 0/1/0 | 94,9 ± 4,6 |
+| BCE thay focal (`--gamma 0`) | 0,9935 ± 0,0004 | 0/0/1 | 97,7 ± 0,9 | 96,7 – 98,4 | 0/0/0 | 83,4 ± 10,0 |
+| Bỏ giai đoạn 1 (không `--init`) | 0,9980 ± 0,0003 | 2/0/3 | 98,6 ± 0,7 | 98,0 – 99,4 | 0/0/0 | 92,1 ± 4,9 |
+
+TP bị DL sót (điểm < ngưỡng recall 100% chọn trên val). Tất cả là file test batfish vẫn là TP theo v4:
+- `pub-011532` (đã gặp ở N2): bỏ vector luật seed 2026, chỉ attention seed 2026, BCE seed 2.
+- `pub-000043` và `pub-004460`: bỏ vector luật seed 2, chỉ attention seed 2026, bỏ giai đoạn 1 seed 2026 và 2.
+- `pub-005074`: bỏ giai đoạn 1 seed 2.
+
+**Nhận xét:**
+- Với tiêu chí chính (0 TP sót ở recall 100%), chỉ cấu hình chính thức và bản bỏ đặc trưng host giữ 0 sót ở cả 3 seed. Bỏ giai đoạn 1 sót nhiều nhất (5 TP trên 3 seed), dù giảm FP trung bình cao nhất (98,6%). Giai đoạn 1 giúp giữ TP khó chứ không giúp lọc thêm FP.
+- Vector luật và pooling hai nhánh (attention + max, mặc định `attn+max`) mỗi thứ góp phần giữ TP: bỏ đi thì sót 3 TP trên 3 seed, và giảm FP dao động hơn (± 3,2 và ± 1,6, so với ± 0,6).
+- Focal loss không đổi nhiều giảm FP (97,7% so với 98,2%), nhưng PR-AUC thấp hơn rõ (0,9935 so với 0,9983). Với BCE, kết hợp TF-IDF kém hẳn (83,4 ± 10,0%). Chưa phân tích nguyên nhân; có thể do thang điểm của BCE khác focal nên trung bình với TF-IDF bị lệch.
+- **Đặc trưng host không đóng góp đo được** trên benchmark này: bỏ đi cho kết quả ngang cấu hình chính thức (98,3 ± 0,4%). Điều này hợp lý: bộ sinh chọn kênh gửi (và từ đó host đích) theo **cùng một phân bố** cho TP và FP (`CARRIER_P`), trừ một nửa "nhiễu web" FP gửi tới telemetry. Vì thế host gần như không mang thông tin về nhãn. Trên dữ liệu thật, host có thể có ích; chưa kiểm chứng được.
+- Khác biệt chỉ là 1–5 TP trên 3 × 211 TP, với 3 seed. Đây là xu hướng, chưa phải kết luận chắc về mặt thống kê.
+- Ghi chú cài đặt: với `--no-rules`, `--no-host` và `--pooling attn`, đầu phân loại có kích thước đầu vào khác giai đoạn 1, nên 1 tensor của đầu không nạp được từ `--init` và được khởi tạo mới (log: nạp 77/78, 78/79, 79/80 tham số). Encoder vẫn nạp đủ. BCE (cùng kiến trúc với cấu hình chính thức) nạp đủ 80/80.
 
 ### 10.2 Bài học
 
