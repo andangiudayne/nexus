@@ -300,6 +300,9 @@ Model (ettin-encoder-32m, cửa sổ v2) xuất sang ONNX: điểm lệch tối 
 **RQ1. Học trọng số trên các luật có tốt hơn cấu hình DLP mặc định không?**
 Có, nhưng rất ít nếu chỉ dùng vector luật. Ở ràng buộc recall 100%, B1 (hồi quy logistic trên 25 luật) chỉ giảm 4,5% FP (nhãn v4) và 1,5% FP (nhãn v2) so với B0. Lý do là gần như luật nào cũng khớp ở cả TP lẫn FP (mục 2.3). Muốn lọc được FP phải đọc nội dung quanh chuỗi khớp: B2 và DL giảm 75–99% FP (Bảng 1). Vector luật vẫn có ích khi là một đầu vào phụ của DL: bỏ nó thì DL sót 3 TP trên 3 seed (Bảng 3).
 
+**RQ2. Nhãn tự động (LLM) đáng tin đến đâu?**
+Chưa trả lời được trong đề tài này. RQ2 cần một tập có cả nhãn người lẫn nhãn LLM, mà chưa tìm được nguồn công khai phù hợp. Vì vậy RQ2 được chuyển sang hướng phát triển (mục 8).
+
 **RQ3. Ngưỡng và ràng buộc an toàn; thành phần nào của model cần thiết?**
 - Ngưỡng recall 100% chọn trên val giữ được 100% TP trên test ở cả 5 seed của DL (nhãn v4). Đây là ràng buộc chính; nới xuống 99% hay 95% chỉ thêm 0,3–1,2 điểm giảm FP cho DL, nhưng sót 1–5 TP (Bảng 4).
 - Ablation (Bảng 3): giai đoạn 1, vector luật, nhánh max-pool và focal loss đều góp phần giữ các TP khó; bỏ bất kỳ thành phần nào cũng làm sót 1–5 TP trên 3 seed. Đặc trưng host không đóng góp đo được trên benchmark này.
@@ -320,6 +323,7 @@ Nói thẳng: **trên benchmark này, DL dùng riêng chưa hơn TF-IDF một c�
 
 - **Benchmark tổng hợp.** Incident được ghép từ nguồn công khai, chưa đo trên dữ liệu vận hành thật. Mức giảm FP trên benchmark **không phải** là mức giảm FP khi triển khai.
 - **Nhãn sinh theo quy tắc.** Qua bốn phiên bản quy tắc nhãn, mỗi lần sửa đều đổi kết quả rõ rệt. Nhãn v4 dựa vào heuristic nhận diện "tên mẫu", nên có thể nhầm một thiết bị thật đặt tên không có số.
+- **Nhãn v4 được thiết kế sau khi đã xem lỗi trên test.** Quy tắc v4 (và heuristic "tên mẫu") được chỉnh dựa trên các TP mà model sót, trong đó có TP thuộc tập test (`pub-001089`, `pub-005176`, `pub-008988`). Như vậy test không còn hoàn toàn "chưa thấy" đối với người thiết kế nhãn, và kết quả trên nhãn v4 (Bảng 1, 3, 4) có thể lạc quan hơn thực tế. Để đánh giá sạch hơn cần dựng lại benchmark với seed chia dữ liệu khác, hoặc giữ một tập test mới chưa từng được xem. Bảng nhãn v2 (Bảng 2) không bị ảnh hưởng bởi vấn đề này.
 - **Nội dung TP còn hẹp.** Phần lớn cấu hình công khai là file test hoặc lab; Huawei thật rất ít (22 file); bộ luật chưa có cú pháp Fortinet/MikroTik.
 - **Payload ngắn hơn thực tế.** Benchmark chính có payload trung vị 1.371 ký tự. Bản `--vo-dai` dài hơn chưa dùng cho bảng chính.
 - **Giai đoạn 1 nhỏ.** Chưa dùng CredData và SecretBench (cần chạy script tải riêng hoặc tài khoản BigQuery).
