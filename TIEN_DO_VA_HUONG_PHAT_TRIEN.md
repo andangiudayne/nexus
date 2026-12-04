@@ -421,6 +421,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **N3 (ablation RQ3, nhãn v4, 3 seed mỗi cấu hình):** 15 run. Chỉ cấu hình chính thức và bản bỏ đặc trưng host giữ 0 TP sót ở cả 3 seed (giảm FP 98,2 ± 0,6% và 98,3 ± 0,4%). Tổng TP sót trên 3 seed: bỏ vector luật 3, chỉ attention 3, BCE 1, bỏ giai đoạn 1 là 5. Mọi TP bị sót đều là file test batfish vẫn là TP theo v4. Đặc trưng host không đóng góp đo được.
 - **N4 (đường recall – giảm FP, seed 2026):** thêm `code/duong_recall.py` và hình `docs/hinh/duong_recall_giam_fp.png`. Ở recall 100%, DL giảm 98,6% FP, TF-IDF 75,6%. Nới xuống recall mục tiêu 99% (sót 1/211 TP) thì TF-IDF lên 97,9%, DL 98,9%. Khoảng cách giữa DL và TF-IDF chủ yếu nằm ở vài TP khó cuối cùng.
 - **N5 (tổng quát hoá sang hãng chưa thấy, Juniper chỉ có ở test, 3 seed):** cửa sổ v2 giảm số TP Juniper DL bỏ sót (C7 cũ: 7/334; nhãn v2 + cửa sổ v2: 0/0/5; nhãn v4 + cửa sổ v2: 0/0/0 trên 308). Nhưng trên nhãn v4, giảm FP của DL rất bất ổn (96,7 / 22,1 / 82,6%). TF-IDF ổn định nhất (0 sót, 97,6%). DL + TF-IDF sót đúng 1 TP Juniper ở cả 3 seed (98,5–98,9%). Thêm cờ `--them-tfidf` cho `code/tong_quat_hoa.py`.
+- **N6 (mmBERT-base, nhãn v4, cửa sổ v2, seed 2026):** 0 TP sót, giảm FP 94,6% (PR-AUC 0,9967), thấp hơn ettin-32m cùng seed (98,6%, PR-AUC 0,9984). Huấn luyện giai đoạn 2 mất 102 phút; model 1,23 GB. Backbone lớn không tốt hơn khi cửa sổ và nhãn đã đúng.
 
 ---
 
@@ -832,6 +833,21 @@ TF-IDF không phụ thuộc seed nên giống nhau trong cùng thiết lập.
 - **DL + TF-IDF** sót đúng 1 TP Juniper ở cả 3 seed trên nhãn v4 (seed 2026: `pub-002554`, file test Junos của batfish; DL 0,071, TF-IDF 0,141; trung bình dưới ngưỡng kết hợp 0,240). Giảm FP ổn định 98,5–98,9%.
 - Kết luận: với hãng chưa thấy, chưa có phương pháp nào vừa 0 sót vừa ổn định ở mọi thiết lập. Cửa sổ v2 là cải thiện rõ nhất cho DL. Với nhãn v4 nên giữ TF-IDF làm lưới an toàn, hoặc thêm dữ liệu của hãng mới trước khi tin hoàn toàn vào DL.
 - Sự cố khi chạy: hai hàng đợi seed 1 và 2 khởi động cùng lúc lúc 16:50 không chạy (không có log). Khởi động lại lần lượt lúc 22:49 thì chạy bình thường. Nguyên nhân chưa rõ; kết quả không bị ảnh hưởng.
+
+**N6. mmBERT-base với cấu hình chính thức** (`runs/n6_mmbert_v4_s2026`)
+
+`--encoder models\mmBERT-base`, giai đoạn 1 từ `runs/gd1_mmBERT-base_daydu/best` (nạp đủ 152/152 tham số), benchmark `pub_v4_cs2_n12000`, seed 2026, đánh giá `--ket-hop`. So với ettin-encoder-32m cùng seed (`runs/n2_v4_cs2_s2026`). Test có 211 TP và 1.736 FP.
+
+| Backbone | DL PR-AUC | DL TP sót | DL giảm FP % (FP còn lại) | DL + TF-IDF: TP sót / giảm FP % | Giai đoạn 2 | `model.pt` |
+|---|---|---|---|---|---|---|
+| ettin-encoder-32m | **0,9984** | 0 | **98,6** (25) | 0 / 88,5 | khoảng 12–15 phút | 129 MB |
+| mmBERT-base | 0,9967 | 0 | 94,6 (94) | 0 / 93,1 | 102 phút (3,7–6 giây/bước) | 1,23 GB |
+
+**Nhận xét:**
+- Sau khi sửa cửa sổ (v2) và nhãn (v4), cả hai backbone đều không sót TP nào. mmBERT-base **không** tốt hơn ettin-32m: giảm FP thấp hơn 4 điểm ở cùng seed, và hơi dưới khoảng 5 seed của ettin (95,0–98,6%).
+- Ở C2 (nhãn v2, cửa sổ cũ), mmBERT-base có PR-AUC cao nhất trong 5 backbone (0,997) và giảm FP 98,2%, so với 92,5% của ettin-32m. Lợi thế đó không còn sau khi sửa dữ liệu. Có thể khi bằng chứng bị cắt mất, model lớn bù được phần nào bằng ngữ cảnh khác; điều này chưa kiểm chứng.
+- Chi phí: huấn luyện chậm hơn khoảng 7 lần, model lớn hơn khoảng 10 lần. Giữ ettin-encoder-32m làm backbone chính.
+- Hạn chế: mmBERT-base chỉ chạy 1 seed. Thời gian đo khi GPU chạy song song 1–3 việc khác.
 
 ### 10.2 Bài học
 
