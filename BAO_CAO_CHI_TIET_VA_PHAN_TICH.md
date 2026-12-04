@@ -1,6 +1,6 @@
 # Báo cáo chi tiết quá trình thực hiện, kết quả và phân tích kỹ thuật
 
-Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 đến Phần 6** (tương ứng 16 commit trên nhánh riêng), kèm số liệu kết quả và **giải thích tường tận lý do kỹ thuật** vì sao phải làm theo từng cách đó mới đạt được kết quả, để bạn rà soát xem có điểm nào chưa hợp lý.
+Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 đến Phần 6** (tương ứng 17 commit, nay đã gộp vào `main`), kèm số liệu kết quả và **giải thích tường tận lý do kỹ thuật** vì sao phải làm theo từng cách đó mới đạt được kết quả, để bạn rà soát xem có điểm nào chưa hợp lý.
 
 ---
 
@@ -10,7 +10,7 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
 |---|---|---:|---:|---:|---|
 | **A1 (Mốc chuẩn)** | `--day-du` (23,5 phút trên GPU RTX 5060 Ti) | 0,987 | 1 | 92,5% | Mốc đối chiếu |
 | **B1 (FP khó từ tài liệu thật)** | `pub_v2_n12000_b1` (đánh giá TF-IDF / DL) | 0,980 (TF-IDF) | 3 | 82,5% (TF-IDF) | Giữ benchmark |
-| **B2 (Cấu hình đa hãng)** | `--cfg-da-hang` (6 nguồn mới, Huawei 0 → 22 file) | 0,993 | 2 | — | Giữ benchmark |
+| **B2 (Cấu hình đa hãng)** | `--cfg-da-hang` (6 nguồn mới, Huawei 0 → 22 file) | 0,993 | 2 | 84,8% | Giữ benchmark |
 | **B3 (Payload dài)** | `--vo-dai` (SWE-agent trajectories, p90 10,8 → 170 KB) | 0,997 (DL) / 0,999 (TF-IDF) | 0 / 0 | 68,4% / 97,1% | Giữ benchmark |
 | **Phần 4 (Giai đoạn 1 lớn)** | Toàn bộ 503.027 mẫu Prowl (12.000 & 30.000) | 0,994 | 3 | 96,8% | Bỏ (sót 3 TP) |
 | **C1 (DAPT)** | MLM ~20.000 đoạn công khai, 2.000 bước | 0,991 | 1 | 57,8% | Bỏ |
@@ -20,7 +20,7 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
 | **C5 (Sửa cửa sổ + C3, 3 seed)** | `--cua-so-v2` + trung bình xác suất DL & TF-IDF | — | **0 / 0 / 0** | **98,6% / 99,1% / 99,0%** | **Khuyên dùng** |
 | **C6 (Đo dao động 3 seed + Calib)** | Temperature scaling ($T = 0,79$) | — | 1–2 (mốc) | 83,5 ± 7,9% | Giữ quy trình đo |
 | **C7 (Tổng quát hoá)** | Giữ riêng Juniper cho test | — | DL: 7/334, TF-IDF: 0/334 | 86,8% (TF-IDF) | Báo cáo rủi ro |
-| **C8 (ONNX & độ trễ CPU)** | CPU 4 luồng (trung bình / p95) | — | — | — | Giữ PyTorch FP32 |
+| **C8 (ONNX & độ trễ CPU)** | CPU 4 luồng | — | — | 105 ms trung bình / 229 ms p95 mỗi incident | Giữ PyTorch FP32 |
 
 ---
 
@@ -69,7 +69,7 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
 ### Phần 4: Giai đoạn 1 lớn trên toàn bộ 503.027 mẫu Prowl (`bfee271`)
 - **Những gì đã làm:** Chạy giai đoạn 1 trên toàn bộ `503.027` mẫu Prowl với 2 biến thể (benchmark 12.000 và `--n 30000`).
 - **Kết quả:** Bản 12.000 đạt PR-AUC `0,994`, giảm `96,8%` FP nhưng **sót 3 TP** $\rightarrow$ **Bỏ**.
-- **Tại sao thất bại:** Mở rộng dữ liệu giai đoạn 1 không giải quyết được nút thắt cốt lõi là lỗi cắt cửa sổ (xem C5) và độ nhạy ngưỡng trên tập val.
+- **Giải thích (giả thuyết, chưa kiểm chứng):** cả 3 TP bị sót đều thuộc nhóm nhãn đáng ngờ hoặc bị mất bằng chứng do cách cắt cửa sổ (C5), nên thêm dữ liệu giai đoạn 1 không sửa được. Chưa chạy lại giai đoạn 1 lớn với cửa sổ v2.
 
 ### Mục C1: DAPT — Domain-Adaptive Pretraining (`f75f46c`)
 - **Những gì đã làm:** Gom ~20.000 đoạn văn bản công khai không nhãn (chỉ từ tập train để tránh rò rỉ), chạy MLM 2.000 bước (loss giảm từ `2,75` xuống `~1,2–1,4`), sau đó train tiếp giai đoạn 1–2.
@@ -85,7 +85,7 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
 - **Những gì đã làm:** Thêm cờ `--ket-hop` vào `evaluate.py`, thử 2 cách kết hợp: trung bình xác suất và trung bình hạng (rank averaging).
 - **Kết quả:** Trung bình xác suất đạt PR-AUC `1,000`, **0 TP sót**, giảm `93,2%` FP $\rightarrow$ **Giữ**. (Trung bình hạng giảm FP nhiều hơn nhưng sót 1 TP nên loại).
 - **Tại sao phải làm cách này:**
-  - DL mạnh về ngữ cảnh dài và ngữ nghĩa, còn TF-IDF cực nhạy với các chuỗi/token đặc trưng của bí mật (như từ khoá, định dạng key) ngay cả khi chúng nằm ở vị trí bất lợi. Lấy trung bình xác suất giúp hai mô hình **bù trừ điểm mù cho nhau**, triệt tiêu việc sót TP.
+  - DL mạnh về ngữ cảnh dài và ngữ nghĩa, còn TF-IDF cực nhạy với các chuỗi/token đặc trưng của bí mật (như từ khoá, định dạng key) ngay cả khi chúng nằm ở vị trí bất lợi. Lấy trung bình xác suất giúp hai mô hình **bù trừ điểm mù cho nhau**. Ở seed 2026 cách này không sót TP nào, nhưng ở 2 seed khác vẫn sót 1 TP; phải thêm cửa sổ v2 (C5) thì cả 3 seed mới 0 TP sót.
 
 ### Mục C4: Hard-Negative Mining (`c7d2a6c`)
 - **Những gì đã làm:** Sinh kho `28.025` FP mới từ nguồn train với seed khác, dùng mô hình mốc chấm điểm, lấy `2.000` FP có điểm cao nhất (64% là `tai_lieu_lenh`) trộn vào tập train giai đoạn 2.
@@ -100,7 +100,7 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
 - **Kết quả:**
   - `--cua-so-v2` kết hợp C3 trên **cả 3 seed** đều đạt **0 TP sót**, giảm FP **`98,6%` / `99,1%` / `99,0%`**.
 - **Tại sao đây là phát hiện quan trọng nhất:**
-  - Trước đây mọi người tưởng mô hình yếu hoặc thiếu dữ liệu, nhưng thực chất **mô hình không hề được nhìn thấy đoạn bí mật** vì nó bị cắt mất ở bước tiền xử lý. Sửa đúng chỗ này giải quyết triệt để gốc rễ vấn đề.
+  - Các TP bị sót không phải do model yếu hay thiếu dữ liệu: **model không được nhìn thấy đoạn bí mật**, vì đoạn đó bị cắt mất ở bước tiền xử lý. Sửa chỗ này loại được nguyên nhân chính gây sót TP trên benchmark (3/3 seed). Tuy vậy, DL dùng riêng vẫn dao động mạnh về mức giảm FP (51–83%), và kết quả mới đo trên benchmark tổng hợp.
 
 ### Mục C6: Temperature Scaling & Độ ổn định qua nhiều seed (`7c403a2`)
 - **Những gì đã làm:** Chạy calibration (chọn nhiệt độ $T = 0,79$ trên val) và chạy lại cấu hình mốc với 3 seed khác nhau.
@@ -121,11 +121,16 @@ Tài liệu này tổng hợp toàn bộ những gì đã làm từ **Phần 0 �
   - ONNX FP32 khớp PyTorch (lệch tối đa `2,7e-6`) nhưng **không nhanh hơn PyTorch**.
   - INT8 không nhanh hơn (`99 ms`) mà lại làm điểm lệch tới `0,33` $\rightarrow$ **Loại INT8**.
   - PyTorch FP32 trên CPU 4 luồng đạt trung bình `105 ms`, p95 `229 ms` mỗi incident.
-- **Tại sao phải làm cách này:** Để kiểm chứng thực tế thay vì đoán mò rằng "ONNX/INT8 luôn nhanh hơn". Với kích thước batch/cửa sổ nhỏ của bài toán này, chi phí chuyển đổi của ONNX/INT8 không bù lại được, nên giữ PyTorch FP32 là hợp lý nhất.
+- **Tại sao phải làm cách này:** Để kiểm chứng thực tế thay vì đoán mò rằng "ONNX/INT8 luôn nhanh hơn". Đo thực tế thì ONNX/INT8 không nhanh hơn, còn INT8 làm lệch điểm, nên giữ PyTorch FP32. Lý do vì sao ONNX không nhanh hơn thì chưa phân tích.
 
 ---
 
-## 3. Các điểm cần bạn kiểm tra & quyết định
+## 3. Nhận xét chung (bổ sung khi rà soát)
+
+- **RQ4:** trên benchmark này, DL dùng riêng **chưa hơn** TF-IDF. Với payload dài (B3), TF-IDF giảm 97,1% FP, DL chỉ 68,4%. Với hãng chưa thấy (C7), TF-IDF sót 0 TP, DL sót 7. Giá trị của DL nằm ở việc **kết hợp** với TF-IDF (C3 + C5).
+- Mọi số liệu đều đo trên benchmark tổng hợp từ nguồn công khai. Chỉ dùng để so sánh phương pháp, không dùng để suy ra mức giảm FP khi vận hành thật.
+
+## 4. Các điểm cần bạn kiểm tra & quyết định
 1. **B4:** Có cho phép chạy script tải Samsung CredData (`git fetch` ~300 repo ở commit cố định) hay không?
 2. **Nhãn v4:** Các đoạn cấu hình $\ge 10$ dòng từ file test parser của `batfish` nhưng **không chứa bí mật** (ví dụ `pub-001089`, `pub-005137`) có nên chuyển sang nhãn FP không? (Đây là loại TP mà mọi backbone đều sót).
 3. **Quyền push Git:** Tài khoản `nguyen220905` trước đó bị HTTP 403 khi push lên `andangiudayne/nexus`. Nhánh mới đã được tạo ở local và thử push theo yêu cầu của bạn.

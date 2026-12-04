@@ -102,3 +102,42 @@ Sau mỗi phần, báo ngắn gọn: đã làm gì, số đo (trước/sau), l�
 - Bảng tất cả thí nghiệm với các cột: tên, cấu hình, PR-AUC, TP sót, giảm FP, giữ hay bỏ.
 - Danh sách mục "cần hỏi" (license chưa rõ, cần tài khoản, cần đồng ý chạy script).
 - Gợi ý chia các mục đã xong theo tuần để viết báo cáo tuần (mẫu báo cáo ở `CLAUDE.md`, quy tắc 4).
+
+---
+
+## Phần 7. NƯỚC RÚT đến hạn nộp bản cuối 17/12/2026 (làm sau khi xong phần 0–6)
+
+Phần 0–6 đã xong ngày 03/12/2026 (kết quả ở mục 10 của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` và trong `BAO_CAO_CHI_TIET_VA_PHAN_TICH.md`). Người dùng đã chốt: **bỏ B4 (CredData) và RQ2**, chỉ ghi vào "hướng phát triển". **Thí nghiệm phải xong trước 12/12**; từ 13/12 trở đi chỉ viết báo cáo.
+
+Làm theo thứ tự. Mỗi mục là một commit riêng và cập nhật mục 9–10.
+
+**7.1 Nhãn v4** (cờ mới `--nhan-v4` trong `build_public_bench.py`; mặc định giữ nguyên):
+- Giống nhãn v3, chỉ đổi một điểm. Đoạn cấu hình **không có giá trị bí mật** chỉ được tính TP khi dài từ 10 dòng cấu hình trở lên **và** có thông tin định danh hạ tầng thật: IP RFC 1918 (không tính dải tài liệu RFC 5737 hay 1.1.1.1), hoặc hostname/neighbor không phải tên mẫu. Ngoài ra là FP.
+- Mục đích: loại nhóm TP "file test parser của batfish" mà mọi backbone đều sót (`pub-001089`, `pub-005176`).
+- In số TP bị đổi nhãn so với v2. Xem bằng mắt 20 mẫu bị đổi, rồi ghi vào mục 10.
+
+**7.2 Cấu hình chính thức, 5 seed:**
+- Benchmark 12.000 incident, dùng `--nhan-v4 --cua-so-v2`. Giai đoạn 1 lấy checkpoint mốc. Giai đoạn 2 chạy với seed 2026, 1, 2, 3, 4. Đánh giá bằng `evaluate.py --ket-hop`.
+- Chạy song song cùng 5 seed với nhãn v2 + `--cua-so-v2` để so sánh.
+- Bảng kết quả: B0/B1/B2/DL/DL+TF-IDF. Ghi TP sót và giảm FP dạng **trung bình ± độ lệch chuẩn**, kèm nhỏ nhất và lớn nhất.
+- Đây là **bảng kết quả chính** của báo cáo cuối.
+
+**7.3 RQ3, ablation trên cấu hình chính thức** (3 seed mỗi cấu hình nếu đủ thời gian, không thì 1 seed và ghi rõ):
+- Bỏ nhánh luật: `train.py --no-rules`.
+- Chỉ attention: `--pooling attn`.
+- BCE thay focal loss: `--gamma 0`.
+- Bỏ giai đoạn 1: không dùng `--init`.
+- Bỏ embedding host: `--no-host`.
+
+**7.4 Đường recall – giảm FP:** với DL, TF-IDF và DL+TF-IDF, đo giảm FP tại recall 100/99/95% (ngưỡng chọn trên val, đo trên test). Vẽ 1 biểu đồ PNG vào `docs/hinh/` (file nhỏ, được commit).
+
+**7.5 Tổng quát hoá với cấu hình chính thức:** lặp lại C7 (`--giu-rieng-hang juniper` + `--cua-so-v2` + `--nhan-v4`), so DL, TF-IDF và DL+TF-IDF.
+
+**7.6 (chỉ khi còn thời gian trước 12/12)** mmBERT-base + `--cua-so-v2` + `--ket-hop`, 1 seed.
+
+**7.7 Demo shadow:** `predict.py --kem-doan` trên test của cấu hình chính thức. Lưu 10 dòng CSV mẫu (FP bị lọc, TP giữ lại, kèm cửa sổ quyết định) vào `docs/demo_shadow.md`.
+
+**7.8 Tổng hợp cho báo cáo cuối:** viết `BAO_CAO_CUOI_KY.md` gồm bài toán, dữ liệu (chỉ nguồn công khai), phương pháp, kết quả chính (7.2), ablation (7.3–7.4), tổng quát hoá (7.5), hạn chế, hướng phát triển (CredData, RQ2, dữ liệu vận hành thật). Viết **trung thực**:
+- DL dùng riêng chưa hơn TF-IDF; giá trị nằm ở việc kết hợp.
+- Mọi số đo trên benchmark tổng hợp.
+- Không viết "triệt để", "hoàn toàn", nếu không có số chứng minh.
