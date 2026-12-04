@@ -422,6 +422,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **N4 (đường recall – giảm FP, seed 2026):** thêm `code/duong_recall.py` và hình `docs/hinh/duong_recall_giam_fp.png`. Ở recall 100%, DL giảm 98,6% FP, TF-IDF 75,6%. Nới xuống recall mục tiêu 99% (sót 1/211 TP) thì TF-IDF lên 97,9%, DL 98,9%. Khoảng cách giữa DL và TF-IDF chủ yếu nằm ở vài TP khó cuối cùng.
 - **N5 (tổng quát hoá sang hãng chưa thấy, Juniper chỉ có ở test, 3 seed):** cửa sổ v2 giảm số TP Juniper DL bỏ sót (C7 cũ: 7/334; nhãn v2 + cửa sổ v2: 0/0/5; nhãn v4 + cửa sổ v2: 0/0/0 trên 308). Nhưng trên nhãn v4, giảm FP của DL rất bất ổn (96,7 / 22,1 / 82,6%). TF-IDF ổn định nhất (0 sót, 97,6%). DL + TF-IDF sót đúng 1 TP Juniper ở cả 3 seed (98,5–98,9%). Thêm cờ `--them-tfidf` cho `code/tong_quat_hoa.py`.
 - **N6 (mmBERT-base, nhãn v4, cửa sổ v2, seed 2026):** 0 TP sót, giảm FP 94,6% (PR-AUC 0,9967), thấp hơn ettin-32m cùng seed (98,6%, PR-AUC 0,9984). Huấn luyện giai đoạn 2 mất 102 phút; model 1,23 GB. Backbone lớn không tốt hơn khi cửa sổ và nhãn đã đúng.
+- **N7 (demo chế độ shadow):** `docs/demo_shadow.md`. `predict.py --kem-doan` trên test nhãn v4 với model N2 seed 2026: giữ 236 alert (12,1%), giữ 211/211 TP, lọc 1.711/1.736 FP (98,6%), khớp `evaluate.py`. Có 10 dòng mẫu kèm đoạn đã che và cửa sổ quyết định. Độ trễ CPU lấy từ C8.
 
 ---
 
@@ -848,6 +849,16 @@ TF-IDF không phụ thuộc seed nên giống nhau trong cùng thiết lập.
 - Ở C2 (nhãn v2, cửa sổ cũ), mmBERT-base có PR-AUC cao nhất trong 5 backbone (0,997) và giảm FP 98,2%, so với 92,5% của ettin-32m. Lợi thế đó không còn sau khi sửa dữ liệu. Có thể khi bằng chứng bị cắt mất, model lớn bù được phần nào bằng ngữ cảnh khác; điều này chưa kiểm chứng.
 - Chi phí: huấn luyện chậm hơn khoảng 7 lần, model lớn hơn khoảng 10 lần. Giữ ettin-encoder-32m làm backbone chính.
 - Hạn chế: mmBERT-base chỉ chạy 1 seed. Thời gian đo khi GPU chạy song song 1–3 việc khác.
+
+**N7. Demo chế độ shadow** (`docs/demo_shadow.md`)
+
+Chạy `code/predict.py --kem-doan` với `runs/n2_v4_cs2_s2026/best` trên test `pub_v4_cs2_n12000`. Ngưỡng mặc định là ngưỡng recall 100% trên val lưu trong checkpoint (0,0123). Kết quả: 1.947 incident, giữ 236 alert (12,1%), trong đó 211/211 TP và 25 FP; lọc 1.711 FP (98,6%). Số này khớp `ket_qua.json` của N2. Mất 3,6 phút trên GPU khi đang chạy song song 4 thí nghiệm.
+
+- Tài liệu gồm lệnh chạy, ý nghĩa các cột CSV, và 10 dòng mẫu chọn ngẫu nhiên (seed 7): 4 FP bị lọc, 4 TP được giữ, 2 ca khó. Đoạn quanh chuỗi khớp đã được che (giữ 4 ký tự đầu).
+- Ca khó 1: TP điểm thấp nhất `pub-011532` (0,0146, sát ngưỡng). Đây cũng là TP mà DL + TF-IDF sót ở seed 1 (N2).
+- Ca khó 2: FP điểm cao nhất `pub-002718` (0,99999), file test batfish bị nhãn v4 đổi thành FP.
+- Trong 25 FP còn bị giữ: 19 là file batfish bị nhãn v4 đổi thành FP, 3 template Jinja, 2 nhiễu web, 1 tài liệu lệnh.
+- Độ trễ CPU **lấy từ C8**, đo trên checkpoint `runs/c5_cua_so_v2` cùng kiến trúc (khoảng 105 ms/incident với 4 luồng). Chưa đo lại riêng cho checkpoint N2.
 
 ### 10.2 Bài học
 
