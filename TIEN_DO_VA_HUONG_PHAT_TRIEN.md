@@ -423,6 +423,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **N5 (tổng quát hoá sang hãng chưa thấy, Juniper chỉ có ở test, 3 seed):** cửa sổ v2 giảm số TP Juniper DL bỏ sót (C7 cũ: 7/334; nhãn v2 + cửa sổ v2: 0/0/5; nhãn v4 + cửa sổ v2: 0/0/0 trên 308). Nhưng trên nhãn v4, giảm FP của DL rất bất ổn (96,7 / 22,1 / 82,6%). TF-IDF ổn định nhất (0 sót, 97,6%). DL + TF-IDF sót đúng 1 TP Juniper ở cả 3 seed (98,5–98,9%). Thêm cờ `--them-tfidf` cho `code/tong_quat_hoa.py`.
 - **N6 (mmBERT-base, nhãn v4, cửa sổ v2, seed 2026):** 0 TP sót, giảm FP 94,6% (PR-AUC 0,9967), thấp hơn ettin-32m cùng seed (98,6%, PR-AUC 0,9984). Huấn luyện giai đoạn 2 mất 102 phút; model 1,23 GB. Backbone lớn không tốt hơn khi cửa sổ và nhãn đã đúng.
 - **N7 (demo chế độ shadow):** `docs/demo_shadow.md`. `predict.py --kem-doan` trên test nhãn v4 với model N2 seed 2026: giữ 236 alert (12,1%), giữ 211/211 TP, lọc 1.711/1.736 FP (98,6%), khớp `evaluate.py`. Có 10 dòng mẫu kèm đoạn đã che và cửa sổ quyết định. Độ trễ CPU lấy từ C8.
+- **N8 (nháp báo cáo cuối kỳ):** `BAO_CAO_CUOI_KY.md`, 9 mục theo `NUOC_RUT_17_12.md`. Mọi số lấy từ `ket_qua.json` hoặc mục 10. Còn để trống: họ tên, mã sinh viên, lớp, giảng viên hướng dẫn.
 
 ---
 
@@ -859,6 +860,10 @@ Chạy `code/predict.py --kem-doan` với `runs/n2_v4_cs2_s2026/best` trên test
 - Ca khó 2: FP điểm cao nhất `pub-002718` (0,99999), file test batfish bị nhãn v4 đổi thành FP.
 - Trong 25 FP còn bị giữ: 19 là file batfish bị nhãn v4 đổi thành FP, 3 template Jinja, 2 nhiễu web, 1 tài liệu lệnh.
 - Độ trễ CPU **lấy từ C8**, đo trên checkpoint `runs/c5_cua_so_v2` cùng kiến trúc (khoảng 105 ms/incident với 4 luồng). Chưa đo lại riêng cho checkpoint N2.
+
+**N8. Nháp báo cáo cuối kỳ** (`BAO_CAO_CUOI_KY.md`)
+
+Bố cục 9 mục theo `NUOC_RUT_17_12.md`. Bảng chính là N2 nhãn v4 (5 seed), kèm bảng nhãn v2 để đối chiếu. Ở RQ4, báo cáo nói rõ DL dùng riêng chưa hơn TF-IDF một cách nhất quán. DL chỉ hơn rõ khi dùng nhãn v4, hãng đã thấy, ở recall 100%. Ở nhãn v2 thì DL kém TF-IDF, ở recall 99% thì gần ngang, và trên hãng chưa thấy thì DL bất ổn. Người dùng cần tự điền họ tên, mã sinh viên, lớp và giảng viên hướng dẫn.
 
 ### 10.2 Bài học
 
