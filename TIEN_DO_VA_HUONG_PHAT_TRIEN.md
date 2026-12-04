@@ -414,6 +414,10 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 
 **04/12/2026 – Nước rút đến hạn 17/12 (`NUOC_RUT_17_12.md`).**
 - **N1 (nhãn v4):** thêm cờ `--nhan-v4`. Đoạn cấu hình công khai không có giá trị bí mật chỉ là TP khi dài ≥ 10 dòng **và** có định danh hạ tầng thật (IP RFC 1918, hoặc hostname/neighbor không phải tên mẫu). Cờ chỉ đổi nhãn, không đổi incident: 249 TP thành FP (train 185 / val 31 / test 33). 246 trong số đó là file test parser batfish, kể cả `pub-001089` và `pub-005176`. Xem bằng mắt 20 mẫu ngẫu nhiên: cả 20 đều đúng định nghĩa.
+- **N2 (kết quả chính thức, 5 seed):** cửa sổ v2, ettin-encoder-32m, giai đoạn 1 mốc, seed 2026/1/2/3/4, trên 2 benchmark. Kết quả:
+  - *Nhãn v4:* DL đơn lẻ không sót TP nào ở cả 5 seed, giảm FP 97,5 ± 1,5%; TF-IDF chỉ giảm 75,6%. DL + TF-IDF kém DL (91,7 ± 6,6%, sót 1 TP ở seed 1).
+  - *Nhãn v2:* ngược lại, DL + TF-IDF tốt nhất (96,7 ± 4,7%, 0 sót), DL đơn lẻ 70,5 ± 12,4%.
+  - Script mới: `code/bang_nhieu_seed.py`. Chạy song song 4 thí nghiệm trên GPU (khoảng 12–15 phút mỗi run).
 
 ---
 
@@ -711,6 +715,42 @@ Lệnh: `python -I -X utf8 code\build_public_bench.py --n 12000 --nhan-v4 --cua-
   - 1 mẫu ranh giới: `pub-005103` (`as3core1`) là cấu hình mạng demo của batfish, dùng IP công khai `3.10.1.1`. Theo định nghĩa v4 thì đây là FP, nhưng có thể tranh luận vì nó trông giống cấu hình thiết bị thật.
 - Một bộ 20 mẫu ngẫu nhiên khác, lấy ở bản dựng trước khi bỏ v3(b), cũng cho 20/20 đúng.
 - Hạn chế: "định danh thật" được nhận diện bằng heuristic trên tên. Một thiết bị thật đặt tên không có số, ví dụ `CORE`, sẽ bị coi là tên mẫu.
+
+**N2. Kết quả chính thức: 5 seed × 2 benchmark** (`code/bang_nhieu_seed.py` → `runs/n2_bang/BANG.md`)
+
+*Cấu hình chung:* cửa sổ v2, backbone ettin-encoder-32m, giai đoạn 1 `runs/gd1_ettin-encoder-32m_daydu/best`, giai đoạn 2 chạy 3 epoch (bs 8 × accum 2, đánh giá val mỗi 200 bước). Seed giai đoạn 2 là 2026, 1, 2, 3, 4. Mỗi run được đánh giá bằng `evaluate.py --ket-hop`. Ngưỡng của mỗi phương pháp là ngưỡng cao nhất giữ 100% TP trên **val**; mọi số đo là trên **test**. B0/B1/B2 không phụ thuộc seed nên giống nhau ở cả 5 lần.
+
+*Benchmark nhãn v4* (`pub_v4_cs2_n12000`; test 1.947 incident, 211 TP); run `runs/n2_v4_cs2_s{2026,1,2,3,4}`:
+
+| Phương pháp | PR-AUC (TB ± ĐLC) | TP sót (seed 2026/1/2/3/4) | Giảm FP % (TB ± ĐLC) | Nhỏ nhất | Lớn nhất |
+|---|---|---|---|---|---|
+| B0 DLP mặc định | 0,108 | 0/0/0/0/0 | 0,0 | 0,0 | 0,0 |
+| B1 vector luật + LR | 0,931 | 0/0/0/0/0 | 4,5 | 4,5 | 4,5 |
+| B2 TF-IDF ký tự + LR | 0,996 | 0/0/0/0/0 | 75,6 | 75,6 | 75,6 |
+| **DL HybridMIL** | 0,997 ± 0,002 | **0/0/0/0/0** | **97,5 ± 1,5** | 95,0 | 98,6 |
+| DL + TF-IDF (trung bình xác suất) | 0,998 ± 0,0002 | 0/**1**/0/0/0 | 91,7 ± 6,6 | 82,0 | 98,1 |
+
+*Benchmark nhãn v2* (`pub_v2_n12000_c5`, cùng incident nhưng nhãn v2; test 244 TP). Seed 2026/1/2 dùng lại `runs/c5_cua_so_v2{,_seed1,_seed2}` (cùng dữ liệu, cùng lệnh); seed 3/4 là `runs/n2_v2_cs2_s{3,4}`:
+
+| Phương pháp | PR-AUC (TB ± ĐLC) | TP sót (seed 2026/1/2/3/4) | Giảm FP % (TB ± ĐLC) | Nhỏ nhất | Lớn nhất |
+|---|---|---|---|---|---|
+| B0 DLP mặc định | 0,125 | 0/0/0/0/0 | 0,0 | 0,0 | 0,0 |
+| B1 vector luật + LR | 0,957 | 0/0/0/0/0 | 1,5 | 1,5 | 1,5 |
+| B2 TF-IDF ký tự + LR | 1,000 | 0/0/0/0/0 | 91,4 | 91,4 | 91,4 |
+| DL HybridMIL | 0,999 ± 0,001 | 0/0/0/0/0 | 70,5 ± 12,4 | 51,4 | 83,0 |
+| **DL + TF-IDF (trung bình xác suất)** | 1,000 ± 0,0002 | **0/0/0/0/0** | **96,7 ± 4,7** | 88,4 | 99,1 |
+
+**Nhận xét:**
+- **Định nghĩa nhãn đổi hẳn kết luận.**
+  - Với nhãn v4, DL đơn lẻ là phương pháp tốt nhất: 0 TP sót ở cả 5 seed và giảm FP ổn định (95,0–98,6%).
+  - TF-IDF tụt từ 91,4% (v2) xuống 75,6% (v4). Ngưỡng recall 100% của TF-IDF giờ do một TP batfish quyết định: TP val `pub-010181`, vẫn là TP theo v4, nhưng TF-IDF chỉ chấm 0,019.
+  - Với nhãn v2, DL đơn lẻ dao động mạnh (51–83%), vì ngưỡng bị các file test parser "TP theo quy tắc ≥10 dòng" kéo xuống. Khi đó kết hợp TF-IDF mới giúp ổn định.
+- **DL + TF-IDF sót 1 TP ở seed 1 trên v4** (`pub-011532`). Đây là file test batfish có `neighbor 10.1.1.1`, dán sau một tài liệu markdown có lệnh mẫu.
+  - DL chấm 0,070, cao hơn nhiều so với ngưỡng DL 0,008, nên DL giữ được TP này. TF-IDF chỉ chấm 0,061, nên điểm trung bình còn 0,065, thấp hơn ngưỡng kết hợp 0,068.
+  - Ngưỡng kết hợp do TP val `pub-010181` quyết định: DL chấm TP này 0,116 nhưng TF-IDF chỉ 0,019.
+  - Như vậy, trên v4 TF-IDF kéo điểm của DL xuống, đúng ở loại TP mà nhãn v4 giữ lại.
+- Độ lệch chuẩn giảm FP vẫn lớn (±1,5 đến ±12,4 điểm), nên mọi so sánh cần nhiều seed (bài học 7).
+- **Cấu hình khuyên dùng** khi nhận định nghĩa nhãn v4: cửa sổ v2 + DL đơn lẻ. Với nhãn v2: cửa sổ v2 + `--ket-hop`. Báo cáo cuối kỳ lấy nhãn v4 làm bảng chính và nhãn v2 làm bảng đối chiếu.
 
 ### 10.2 Bài học
 
