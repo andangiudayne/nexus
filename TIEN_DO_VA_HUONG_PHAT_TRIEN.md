@@ -427,6 +427,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 
 **Tuần 5 (07–13/12/2026): Hoàn thiện kết quả trước khi nộp (`HOAN_THIEN_12_12.md`).** Kết quả chi tiết ở mục 10.1, phần H.
 - **H2 (khoảng tin cậy bootstrap):** thêm `code/khoang_tin_cay.py`: bootstrap 2.000 lần trên incident test, ngưỡng giữ cố định theo val. Điểm tính lại khớp `ket_qua.json` ở cả 10 run N2. Nhãn v4: DL hơn TF-IDF **+21,9 điểm giảm FP (KTC 95%: +20,0 đến +23,8)**. Nhãn v2: DL kém TF-IDF −20,9 điểm (−22,9 đến −19,0), DL + TF-IDF hơn TF-IDF +5,4 điểm (+4,2 đến +6,6).
+- **H9 (baseline CredSweeper, B3):** thêm `code/baseline_credsweeper.py`. CredSweeper (MIT, model ML ONNX) chỉ phát hiện được gì đó ở 45,5% TP nhãn v4, nên ở recall 100% không lọc được FP nào (giảm FP 0%, PR-AUC 0,186). Công cụ viết cho mã nguồn, không bao phủ cú pháp cấu hình thiết bị mạng.
 
 ---
 
@@ -908,6 +909,24 @@ Theo từng run (nhãn v4), KTC 95% của giảm FP của DL rộng khoảng ±0
 - Có thể viết: *trên test nhãn v4, DL lọc nhiều hơn TF-IDF 21,9 điểm phần trăm FP (KTC 95%: 20,0–23,8)*; *trên nhãn v2, DL + TF-IDF hơn TF-IDF 5,4 điểm (4,2–6,6)*. Cả hai khác biệt đều có KTC không chứa 0.
 - Với ngưỡng cố định, "0 TP sót" ở test gốc kéo theo 0 sót trong mọi mẫu bootstrap (P = 1). Riêng DL + TF-IDF nhãn v4 có seed 1 sót 1 TP, nên chỉ 38,7% mẫu bootstrap có cả 5 seed đều 0 sót. Bootstrap theo mẫu test **không** nói được xác suất sót TP trên dữ liệu mới, vì ngưỡng do vài TP điểm thấp nhất trên val quyết định (xem H1 cho kiểm tra trên cách chia khác).
 - Độ bất định theo seed (ĐLC ±1,5 đến ±12,4 điểm) lớn hơn độ bất định theo mẫu test (KTC rộng khoảng ±1–2 điểm). Vì vậy kết luận vẫn cần dựa trên nhiều seed.
+
+**H9. Baseline công cụ có sẵn: CredSweeper (B3)** (`code/baseline_credsweeper.py` → `runs/h9_credsweeper/ket_qua.json`)
+
+*Công cụ:* Samsung CredSweeper 1.20.0 (PyPI, license MIT), bộ lọc ML là model ONNX đi kèm gói (`ml_model.onnx`, 11,6 MB); không có file pickle nào được nạp. Cài bằng `pip install --no-deps credsweeper` rồi cài các phụ thuộc, **trừ** `twofish` (cần trình biên dịch C++, chỉ dùng để đọc Java keystore mã hoá Twofish; `pyjks` cài không kèm nó).
+
+*Cách chấm:* chạy CredSweeper trên toàn bộ payload của mỗi incident (val + test), qua bước ML của nó (`post_processing`, ngưỡng ML ≈ 0 để lấy xác suất của mọi phát hiện). Điểm incident = xác suất ML cao nhất; phát hiện theo luật không dùng ML tính 1,0; không phát hiện gì thì 0. Ngưỡng: cao nhất giữ 100% TP trên val, giống B0–B2. Hai benchmark có cùng incident nên chỉ quét một lần (3.511 incident, 41 giây với 6 tiến trình). Vá nhỏ: `CredentialManager` gọi `multiprocessing.Manager()` chỉ để tạo một list rỗng, việc này treo trong tiến trình con trên Windows; script thay bằng list thường.
+
+| Benchmark (test) | PR-AUC | TP có ít nhất 1 phát hiện | FP có ít nhất 1 phát hiện | Ngưỡng recall 100% (val) | TP sót | Giảm FP % |
+|---|---|---|---|---|---|---|
+| Nhãn v4 (211 TP, 1.736 FP) | 0,186 | 45,5% | 37,0% | 0 | 0 | **0,0** |
+| Nhãn v2 (244 TP, 1.703 FP) | 0,193 | 42,6% | 37,3% | 0 | 0 | **0,0** |
+
+Độ trễ CPU (1 luồng, gồm cả ML): trung bình 51 ms, trung vị 13 ms, p95 162 ms mỗi incident. Loại phát hiện có điểm cao nhất: không phát hiện 2.164 incident, `Token` 1.185, `Password` 72, `UUID` 32, `Key` 27, `Auth` 25.
+
+**Nhận xét:**
+- CredSweeper không phát hiện gì ở hơn một nửa TP (54,5% với nhãn v4): đó là dòng cấu hình thiết bị mạng (`snmp-server community`, hash Cisco type 7, `pre-shared-key`…) mà bộ luật của nó, viết cho mã nguồn, không bao phủ. Ngược lại, nó phát hiện ở 37% FP, phần lớn là chuỗi dạng `Token` trong phần session lập trình dán kèm.
+- Vì vậy ở ràng buộc recall 100%, ngưỡng phải về 0 và **không lọc được FP nào** (giống B0). PR-AUC 0,19 chỉ hơn tỉ lệ TP (0,11) một chút.
+- Đây là so sánh với một công cụ có sẵn trên **đúng bài toán của đề tài**, không phải đánh giá CredSweeper: công cụ được thiết kế để tìm bí mật trong mã nguồn, không cho cấu hình thiết bị mạng. Kết quả cho thấy bài toán cần mô hình học trên dữ liệu đúng miền (B2, DL).
 
 ### 10.2 Bài học
 
