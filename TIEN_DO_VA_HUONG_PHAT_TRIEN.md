@@ -426,6 +426,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **N8 (nháp báo cáo cuối kỳ):** `BAO_CAO_CUOI_KY.md`, 9 mục theo `NUOC_RUT_17_12.md`. Mọi số lấy từ `ket_qua.json` hoặc mục 10. Còn để trống: họ tên, mã sinh viên, lớp, giảng viên hướng dẫn.
 
 **Tuần 5 (07–13/12/2026): Hoàn thiện kết quả trước khi nộp (`HOAN_THIEN_12_12.md`).** Kết quả chi tiết ở mục 10.1, phần H.
+- **H1 (kiểm tra trên cách chia mới, quan trọng nhất):** dựng 3 cách chia mới (`--muoi-chia chia1/2/3`) × 2 quy tắc nhãn, mỗi benchmark 3 seed (18 run, hàng đợi GPU mới `code/hang_doi_gpu.py`, tổng hợp bằng `code/bang_chia_lai.py`). **Kết quả chính không giữ được.** Nhãn v4: DL sót TP ở 8/9 run (1–7 TP mỗi run, 12 TP khác nhau), giảm FP 97,5 ± 2,7%; TF-IDF sót ở 2/3 cách chia và giảm 97,8%, nên DL không còn hơn TF-IDF ở recall 100%. 11/12 TP bị sót là file test batfish mà v4 vẫn giữ là TP vì có IP RFC 1918. Nhãn v2: DL và DL + TF-IDF sót đúng 1 TP ở chia1 (bảng kê thiết bị mà không luật nào khớp, nên không nằm trong cửa sổ nào); giảm FP của mọi phương pháp dao động rất mạnh theo cách chia (TF-IDF 49–97%). Kết luận RQ4 phải sửa.
 - **H2 (khoảng tin cậy bootstrap):** thêm `code/khoang_tin_cay.py`: bootstrap 2.000 lần trên incident test, ngưỡng giữ cố định theo val. Điểm tính lại khớp `ket_qua.json` ở cả 10 run N2. Nhãn v4: DL hơn TF-IDF **+21,9 điểm giảm FP (KTC 95%: +20,0 đến +23,8)**. Nhãn v2: DL kém TF-IDF −20,9 điểm (−22,9 đến −19,0), DL + TF-IDF hơn TF-IDF +5,4 điểm (+4,2 đến +6,6).
 - **H9 (baseline CredSweeper, B3):** thêm `code/baseline_credsweeper.py`. CredSweeper (MIT, model ML ONNX) chỉ phát hiện được gì đó ở 45,5% TP nhãn v4, nên ở recall 100% không lọc được FP nào (giảm FP 0%, PR-AUC 0,186). Công cụ viết cho mã nguồn, không bao phủ cú pháp cấu hình thiết bị mạng.
 - **H10 (baseline LLM zero-shot, B4; RQ2 một phần):** thêm `code/baseline_llm.py`, Qwen2.5-7B-Instruct (Apache-2.0) 4-bit. Ở recall 100% trên val: sót 1 TP test, giảm FP 9,8%, PR-AUC 0,488; chậm hơn HybridMIL nhiều lần. κ giữa LLM và nhãn quy tắc v4 là 0,156. Xem 20 ca bất đồng: quy tắc đúng 14; 6 ca đáng ngờ đều là file test batfish có IP nội bộ mà v4 vẫn coi là TP. Ghi lại sự cố: lần chạy thử đầu tiên `transformers` tự tải một hub kernel; đã xoá và tắt.
@@ -871,6 +872,61 @@ Chạy `code/predict.py --kem-doan` với `runs/n2_v4_cs2_s2026/best` trên test
 Bố cục 9 mục theo `NUOC_RUT_17_12.md`. Bảng chính là N2 nhãn v4 (5 seed), kèm bảng nhãn v2 để đối chiếu. Ở RQ4, báo cáo nói rõ DL dùng riêng chưa hơn TF-IDF một cách nhất quán. DL chỉ hơn rõ khi dùng nhãn v4, hãng đã thấy, ở recall 100%. Ở nhãn v2 thì DL kém TF-IDF, ở recall 99% thì gần ngang, và trên hãng chưa thấy thì DL bất ổn. Người dùng cần tự điền họ tên, mã sinh viên, lớp và giảng viên hướng dẫn.
 
 #### H. Hoàn thiện kết quả (tuần 5, `HOAN_THIEN_12_12.md`)
+
+**H1. Kiểm tra trên cách chia dữ liệu mới** (`build_public_bench.py --muoi-chia`, `code/bang_chia_lai.py` → `runs/h1_bang/BANG.md`, hình `docs/hinh/chia_lai.png`)
+
+*Vì sao cần:* quy tắc nhãn v4 được chỉnh sau khi xem các TP bị sót, có cả TP của tập test cũ. Test cũ vì vậy không còn "chưa thấy".
+
+*Kiểm tra cờ `--muoi-chia`:* dựng `--n 600` bằng code trước khi có cờ và bằng code mới không bật cờ: `train/val/test.jsonl` **giống hệt từng byte**. Dựng `--n 600 --muoi-chia thu`: 0 nhóm nguồn chung giữa test mới và test cũ. Ở cỡ 12.000, test của chia1/chia2/chia3 chỉ còn chung với test cũ lần lượt 12, 7, 5 file cấu hình công khai (trên 82, 88, 77 file), đúng mức trùng ngẫu nhiên khi mỗi file có xác suất 15% rơi vào test.
+
+*Thiết lập:* `--n 12000 --cua-so-v2`, nhãn `--nhan-v4` hoặc `--nhan-v2`, muối `chia1`, `chia2`, `chia3` → `data/processed/h1_{v4,v2}_chia{1,2,3}`. Mỗi benchmark 3 seed (2026, 1, 2), cấu hình chính thức, `evaluate.py --ket-hop` → 18 run `runs/h1_<nhãn>_chia<k>_s<seed>`. Chạy 2–4 run song song trên GPU, mỗi run 22–44 phút. Dòng "cũ" là 3 run N2/C5 cùng seed.
+
+| Cách chia | Test (TP / FP) | TP → FP do v4 (train / val / test) |
+|---|---|---|
+| cũ | 211 / 1.736 | 185 / 31 / 33 |
+| chia1 | 303 / 1.431 | 163 / 39 / 38 |
+| chia2 | 261 / 1.612 | 146 / 45 / 41 |
+| chia3 | 298 / 1.551 | 173 / 32 / 36 |
+
+*Nhãn v4.* TP sót theo seed 2026/1/2; giảm FP % là TB ± ĐLC qua 3 seed. TF-IDF không phụ thuộc seed.
+
+| Cách chia | TF-IDF (B2): sót / giảm FP | DL: sót / giảm FP | DL + TF-IDF: sót / giảm FP |
+|---|---|---|---|
+| cũ | 0/0/0 / 75,6 | **0/0/0 / 98,2 ± 0,6** | 0/1/0 / 93,0 ± 4,8 |
+| chia1 | 3/3/3 / 97,8 | 1/0/1 / 94,4 ± 2,7 | 2/3/2 / 97,7 ± 0,0 |
+| chia2 | 1/1/1 / 98,1 | 7/3/2 / 99,2 ± 0,2 | 8/8/4 / 99,3 ± 0,0 |
+| chia3 | 0/0/0 / 97,6 | 3/3/2 / 99,0 ± 0,8 | 2/3/0 / 98,6 ± 0,9 |
+| **Gộp 9 run mới** | sót ở 6/9 run (12 lượt) / 97,8 ± 0,2 | **sót ở 8/9 run (22 lượt)** / 97,5 ± 2,7 | sót ở 8/9 run (32 lượt) / 98,5 ± 0,8 |
+
+B1 (vector luật) trên cách chia mới: giảm 35–61% FP, sót 1 TP ở chia1 (so với 4,5% ở chia cũ).
+
+*Nhãn v2:*
+
+| Cách chia | TF-IDF (B2): sót / giảm FP | DL: sót / giảm FP | DL + TF-IDF: sót / giảm FP |
+|---|---|---|---|
+| cũ | 0/0/0 / 91,4 | 0/0/0 / 69,8 ± 16,4 | **0/0/0 / 98,9 ± 0,2** |
+| chia1 | 0/0/0 / 96,8 | 1/1/1 / 100,0 ± 0,0 | 1/1/1 / 99,9 ± 0,0 |
+| chia2 | 0/0/0 / 63,3 | 0/0/0 / 82,1 ± 14,8 | **0/0/0 / 95,2 ± 3,2** |
+| chia3 | 0/0/0 / 49,4 | 0/0/0 / **57,9 ± 10,5** | 0/0/0 / 49,8 ± 2,4 |
+| **Gộp 9 run mới** | 0 sót / 69,8 ± 21,1 | sót ở 3/9 run (3 lượt) / 80,0 ± 20,4 | sót ở 3/9 run (3 lượt) / 81,6 ± 24,0 |
+
+*Bootstrap theo mẫu test* (H2, `runs/h2_ktc_h1/KTC.md`, trung bình 3 seed; điểm tính lại khớp `ket_qua.json` ở cả 18 run). Hiệu giảm FP DL − TF-IDF:
+- nhãn v4: chia1 −3,4 điểm (KTC 95%: −4,2 đến −2,7); chia2 +1,1 (+0,6 đến +1,6); chia3 +1,4 (+0,8 đến +2,0). So với +21,9 (+20,0 đến +23,8) ở chia cũ.
+- nhãn v2: chia1 +3,2 (+2,3 đến +4,2); chia2 +18,8 (+16,1 đến +21,5); chia3 +8,5 (+5,8 đến +10,9). Ở chia cũ là −20,9.
+
+*TP bị DL sót (nhãn v4, 9 run):* 22 lượt, 12 TP khác nhau. 11 TP là **file test parser batfish** có IP RFC 1918 nên v4 vẫn giữ là TP (ví dụ `ios-nat-static`, `asa-failover`, `static-routes`, `ios-prefix-list`, `asa-ntp-no-authenticate`); 1 TP là bảng kê thiết bị `pub-006767` (chia1).
+
+*Xem bằng mắt 10 TP điểm DL thấp nhất mỗi cách chia* (nhãn v4, seed 2026; bảng đầy đủ kèm đoạn cửa sổ ở `runs/h1_bang/BANG.md`):
+- chia1: 9/10 là file test batfish (tên host là tên bài test: `ios-route-map-match-interface`, `ios-vrf-leaking`, `management_v24`…), không có bí mật, chỉ có IP nội bộ kiểu `10.0.0.1`, `172.1.2.3`. Theo quy tắc v4 thì nhãn TP là **đúng quy tắc**, nhưng theo nghĩa "dữ liệu của hạ tầng thật" thì **đáng ngờ**: các file cùng loại nhưng không có IP RFC 1918 bị v4 đổi thành FP, nên model phải tách hai nhóm gần như giống hệt nhau. TP còn lại là `pub-006767` (xem dưới).
+- chia2: 10/10 là file test batfish cùng kiểu (`static-routes`, `server`, `ios-nat-static`, `junos-static-nat-routing-instance`…), 7 trong số đó bị DL sót ở seed 2026.
+- chia3: 3 TP điểm thấp nhất (bị sót) là file test batfish (`ios-route-map-match-acl`, `asa-failover`, `ios-prefix-list`); 7 TP còn lại có điểm > 0,8.
+- `pub-006767` (bảng kê thiết bị, TP do bộ sinh, sót ở cả nhãn v4 và v2 của chia1): bảng kê có 3 dòng `password=…` và IP 172.x/10.x nhưng **không luật nào trong 25 luật khớp vào nó**. Incident chỉ tồn tại vì G24 khớp nhầm chuỗi `PASS:` trong log test của phần session dán kèm, nên cả 3 cửa sổ đều nằm trong log test. Không phương pháp nào đọc cửa sổ có thể thấy bằng chứng. Nhãn đúng, nhưng đây là giới hạn của thiết kế "chỉ đọc cửa sổ quanh chuỗi khớp".
+- Không sửa quy tắc nhãn v4 trong đợt này (theo `HOAN_THIEN_12_12.md`).
+
+**Trả lời ba câu hỏi:**
+1. *Trên test mới, DL (nhãn v4) còn 0 TP sót và giảm khoảng 95–98% FP không? Còn hơn TF-IDF ở recall 100% không?* **Không.** DL sót TP ở 8/9 run (1–7 TP mỗi run). Giảm FP vẫn 91,6–99,4%, nhưng TF-IDF cũng đạt 97,6–98,1% (và cũng sót ở 2/3 cách chia). Hiệu DL − TF-IDF chỉ còn −3,4 đến +1,4 điểm, so với +21,9 ở chia cũ. Lợi thế 21,9 điểm ở chia cũ là do một TP val (`pub-010181`) kéo ngưỡng TF-IDF xuống; với cách chia khác thì không còn.
+2. *Với nhãn v2, DL + TF-IDF còn tốt nhất không?* **Không nhất quán.** Tốt nhất ở chia2 (95,2%), ngang DL ở chia1 (99,9%, cả hai sót 1 TP không thể thấy), nhưng ở chia3 chỉ 49,8%, kém DL (57,9%). Mọi phương pháp dao động rất mạnh theo cách chia (TF-IDF 49–97%), vì ngưỡng recall 100% do vài TP val điểm thấp nhất quyết định.
+3. *Kết luận chính (RQ4) có phải sửa không?* **Có.** Không thể nói "với nhãn v4, DL dùng riêng tốt hơn rõ và không sót TP". Kết luận đúng hơn: trên benchmark này, DL và TF-IDF ngang nhau về giảm FP (khoảng 97–99% với nhãn v4); **không phương pháp nào đảm bảo 0 TP sót khi đổi cách chia**; và kết quả do vài TP ranh giới quyết định, chủ yếu là file test batfish mà nhãn v4 tách TP/FP chỉ dựa vào IP RFC 1918. Mức giảm FP của một cách chia không đủ để so hai phương pháp; cần nhiều cách chia và nhiều seed.
 
 **H2. Khoảng tin cậy bootstrap theo mẫu test** (`code/khoang_tin_cay.py` → `runs/h2_ktc/KTC.md`, `ktc.json`)
 
