@@ -428,6 +428,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 **Tuần 5 (07–13/12/2026): Hoàn thiện kết quả trước khi nộp (`HOAN_THIEN_12_12.md`).** Kết quả chi tiết ở mục 10.1, phần H.
 - **H2 (khoảng tin cậy bootstrap):** thêm `code/khoang_tin_cay.py`: bootstrap 2.000 lần trên incident test, ngưỡng giữ cố định theo val. Điểm tính lại khớp `ket_qua.json` ở cả 10 run N2. Nhãn v4: DL hơn TF-IDF **+21,9 điểm giảm FP (KTC 95%: +20,0 đến +23,8)**. Nhãn v2: DL kém TF-IDF −20,9 điểm (−22,9 đến −19,0), DL + TF-IDF hơn TF-IDF +5,4 điểm (+4,2 đến +6,6).
 - **H9 (baseline CredSweeper, B3):** thêm `code/baseline_credsweeper.py`. CredSweeper (MIT, model ML ONNX) chỉ phát hiện được gì đó ở 45,5% TP nhãn v4, nên ở recall 100% không lọc được FP nào (giảm FP 0%, PR-AUC 0,186). Công cụ viết cho mã nguồn, không bao phủ cú pháp cấu hình thiết bị mạng.
+- **H10 (baseline LLM zero-shot, B4; RQ2 một phần):** thêm `code/baseline_llm.py`, Qwen2.5-7B-Instruct (Apache-2.0) 4-bit. Ở recall 100% trên val: sót 1 TP test, giảm FP 9,8%, PR-AUC 0,488; chậm hơn HybridMIL nhiều lần. κ giữa LLM và nhãn quy tắc v4 là 0,156. Xem 20 ca bất đồng: quy tắc đúng 14; 6 ca đáng ngờ đều là file test batfish có IP nội bộ mà v4 vẫn coi là TP. Ghi lại sự cố: lần chạy thử đầu tiên `transformers` tự tải một hub kernel; đã xoá và tắt.
 
 ---
 
@@ -927,6 +928,34 @@ Theo từng run (nhãn v4), KTC 95% của giảm FP của DL rộng khoảng ±0
 - CredSweeper không phát hiện gì ở hơn một nửa TP (54,5% với nhãn v4): đó là dòng cấu hình thiết bị mạng (`snmp-server community`, hash Cisco type 7, `pre-shared-key`…) mà bộ luật của nó, viết cho mã nguồn, không bao phủ. Ngược lại, nó phát hiện ở 37% FP, phần lớn là chuỗi dạng `Token` trong phần session lập trình dán kèm.
 - Vì vậy ở ràng buộc recall 100%, ngưỡng phải về 0 và **không lọc được FP nào** (giống B0). PR-AUC 0,19 chỉ hơn tỉ lệ TP (0,11) một chút.
 - Đây là so sánh với một công cụ có sẵn trên **đúng bài toán của đề tài**, không phải đánh giá CredSweeper: công cụ được thiết kế để tìm bí mật trong mã nguồn, không cho cấu hình thiết bị mạng. Kết quả cho thấy bài toán cần mô hình học trên dữ liệu đúng miền (B2, DL).
+
+**H10. Baseline LLM zero-shot (B4) và RQ2 một phần** (`code/baseline_llm.py` → `runs/h10_llm/`)
+
+*Model:* Qwen2.5-7B-Instruct (Apache-2.0, kiểm tra trên thẻ model; revision `a09a3545`), chỉ tải `.safetensors` + file cấu hình/tokenizer (15 GB). Nạp **4-bit NF4** (bitsandbytes 0.50.2, MIT), tính bf16, chiếm 5,5 GB VRAM, vì GPU đang chạy song song 2 run huấn luyện. Prompt tiếng Anh, zero-shot (đầy đủ ở phụ lục C của báo cáo cuối kỳ): đưa các cửa sổ của incident (giống đầu vào HybridMIL), kênh, host đích, tên luật khớp; yêu cầu trả lời một từ LEAK hoặc BENIGN. Điểm = P(LEAK) từ logit của token đầu (`LE` / `B`). Ở 3.511 lần chấm, token có xác suất cao nhất luôn là một trong hai token này (LE 1.917, B 1.594). Prompt dài trung bình 834 token (tối đa 2.689).
+
+*Đánh giá:* `pub_v4_cs2_n12000`, val 1.564 + test 1.947 incident; ngưỡng chọn trên val như mọi phương pháp khác.
+
+| Ngưỡng | PR-AUC test | TP sót (test, 211 TP) | FP còn lại (1.736) | Giảm FP % |
+|---|---|---|---|---|
+| Recall 100% trên val (ngưỡng ≈ 0) | 0,488 (ROC-AUC 0,868) | **1** | 1.566 | **9,8** (KTC 95%: 8,4–11,2) |
+| Recall 99% trên val | | 5 | 1.341 | 22,8 |
+| 0,5 (nhãn LLM) | | 13 | 873 | 49,7 |
+
+Điểm LLM theo loại nội dung (tỉ lệ P(LEAK) ≥ 0,5 trên test): TP do bộ sinh 98–100%, TP cấu hình công khai 81%, bảng kê 97%; nhưng FP cũng cao: SQL seed 89%, template Jinja 71%, đoạn cấu hình công khai bị v4 đổi thành FP 61%, tài liệu lệnh 35%, mã nguồn chứa regex 32%.
+
+*Thời gian:* trung bình 1.928 ms, trung vị 862 ms, p95 5.361 ms mỗi incident trên GPU. Số này đo khi GPU chạy song song 2 run huấn luyện, phần đầu chạy batch 4 và phần cuối batch 1 (lần chạy batch 4 hết bộ nhớ GPU ở các prompt dài nhất, chạy tiếp từ cache với batch 1). Chỉ nên đọc như bậc độ lớn: chậm hơn HybridMIL (khoảng 0,1 giây mỗi incident trên CPU, C8) khoảng 10–20 lần, trên GPU và với model nặng gấp hơn 100 lần (7,6 tỉ so với 32 triệu tham số).
+
+*RQ2 (một phần): LLM so với nhãn quy tắc v4 trên test.* Nhãn LLM = P(LEAK) ≥ 0,5. Bảng nhầm lẫn: LLM LEAK & quy tắc TP 198; LLM LEAK & quy tắc FP 873; LLM BENIGN & quy tắc TP 13; LLM BENIGN & quy tắc FP 863. **Cohen's κ = 0,156** (đồng thuận thấp). Đây là so với **nhãn quy tắc**, chưa phải nhãn người.
+
+*Xem bằng mắt 20 ca bất đồng* (ngẫu nhiên, seed 11; `runs/h10_llm/bat_dong_xem_bang_mat.txt`):
+- 10 ca LLM nói LEAK, quy tắc nói FP: **quy tắc đúng cả 10**. Gồm 4 tài liệu lệnh có placeholder (`<secret>`, `[string]`), 2 template Jinja, 3 SQL seed với email `@example.com`, 1 fixture trong mã nguồn Go. LLM bị đánh lừa bởi hình dạng bí mật (hash `$6$…`, `password 7 …`) mà không để ý ngữ cảnh "giá trị mẫu".
+- 10 ca LLM nói BENIGN, quy tắc nói TP: **quy tắc đúng 4** (cấu hình do bộ sinh có hash và community thật: `pub-006343`, `pub-006119`; cấu hình NetConfigQA có community và IP nội bộ: `pub-006278`, `pub-007070`). LLM bỏ qua vì phía trước có tài liệu chứa placeholder. **6 ca còn lại nhãn quy tắc đáng ngờ:** đều là file test parser batfish (`bgp-policy-from-neighbor`, `asa-nested-network-object-group`, `route-policy-done`, `vrrp-a-enabled`, `bgp_warn`), không có bí mật, chỉ có IP RFC 1918 kiểu `10.0.0.1`, nên nhãn v4 vẫn coi là TP. Theo nghĩa "dữ liệu của hạ tầng thật", LLM có lý ở các ca này.
+
+**Nhận xét:**
+- **LLM zero-shot không dùng được cho bài toán này ở ràng buộc recall 100%:** ngưỡng phải hạ về gần 0 (một TP val có P(LEAK) gần 0) mà vẫn sót 1 TP test, chỉ lọc được 9,8% FP. Ở ngưỡng 0,5 lọc được 49,7% FP nhưng sót 13 TP. So với DL (97,5% giảm FP, 0 sót) và TF-IDF (75,6%, 0 sót), LLM kém xa, và chậm hơn nhiều.
+- LLM thiên về LEAK khi thấy bất kỳ chuỗi trông giống bí mật nào (SQL seed, template), và đôi khi bỏ qua TP khi đầu payload là tài liệu có placeholder. Prompt zero-shot chưa được tinh chỉnh; few-shot hoặc fine-tune có thể tốt hơn, nhưng không làm trong đề tài này.
+- κ thấp (0,156) không có nghĩa nhãn quy tắc sai nhiều: trong 20 ca bất đồng, quy tắc đúng 14. Nhưng 6 ca đáng ngờ đều cùng một nhóm (file test batfish có IP nội bộ được v4 giữ là TP), trùng với nhóm TP mà DL sót ở H1. Đây là điểm yếu cụ thể nhất của quy tắc nhãn v4.
+- Sự cố khi chạy: lần đầu, `transformers` tự tải "hub kernel" `kernels-community/liger-kernels` (266 KB mã Python) từ Hugging Face về cache và import một phần trước khi lỗi vì thiếu `triton`, do script mới chưa đặt `USE_HUB_KERNELS=NO` như `model.py`. Đã xoá bản tải về và thêm biến này vào `baseline_llm.py`; lần chạy chính thức không tải kernel nào. Khi kiểm tra cache cũng thấy hai kernel `activation`, `rotary` tải ngày 03/12/2026 (trước khi tắt ở mục 9 ngày 03/12), trái với ghi chú cũ rằng chưa có kernel nào được tải.
 
 ### 10.2 Bài học
 
