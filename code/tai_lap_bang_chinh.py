@@ -12,6 +12,8 @@ import argparse
 
 PY = r".venv\Scripts\python.exe"
 GD1 = r"runs\gd1_ettin-encoder-32m_daydu\best"
+GD1_MMBERT = r"runs\gd1_mmBERT-base_daydu\best"
+GD1_CRED = r"runs\gd1_ettin-encoder-32m_creddata\best"
 
 BENCH = {   # tên thư mục -> cờ build_public_bench.py (đều --n 12000, seed dữ liệu mặc định 2026)
     "pub_v4_cs2_n12000": "--nhan-v4 --cua-so-v2",
@@ -44,6 +46,11 @@ def runs():
     R["Bảng H1 (3 cách chia × 2 nhãn × 3 seed)"] = [(f"h1_{nh}_chia{k}", s, f"h1_{nh}_chia{k}_s{s}", "", GD1)
                                                    for nh in ("v4", "v2") for k in (1, 2, 3) for s in (2026, 1, 2)]
     R["Bảng H4 (payload dài, 3 seed)"] = [("h4_v4_cs2_vodai", s, f"h4_vodai_v4_s{s}", "", GD1) for s in (2026, 1, 2)]
+    mm = r"--encoder models\mmBERT-base"
+    R["Bảng 5.3 (mmBERT-base, 3 seed)"] = ([("pub_v4_cs2_n12000", 2026, "n6_mmbert_v4_s2026", mm, GD1_MMBERT)]
+                                         + [("pub_v4_cs2_n12000", s, f"h5_mmbert_v4_s{s}", mm, GD1_MMBERT) for s in (1, 2)])
+    R["Bảng 5.5 (giai đoạn 1 có CredData, 3 seed)"] = [("pub_v4_cs2_n12000", s, f"h11_creddata_v4_s{s}", "", GD1_CRED)
+                                                      for s in (2026, 1, 2)]
     return R
 
 
@@ -64,6 +71,13 @@ def main():
     L += ["", "# ===== 2. Giai đoạn 1 (một lần, khoảng 5 phút GPU) =====",
           p(f"{py} -X utf8 code\\train.py --train data\\processed\\aux_gd1_daydu\\train.jsonl --val data\\processed\\aux_gd1_daydu\\val.jsonl "
             f"--out runs\\gd1_ettin-encoder-32m_daydu --epochs 1 --bs 16 --accum 1 --k 1 --limit-val 2000 --max-steps 2000"),
+          "# mmBERT-base (mục 5.3):",
+          p(f"{py} -X utf8 code\\train.py --train data\\processed\\aux_gd1_daydu\\train.jsonl --val data\\processed\\aux_gd1_daydu\\val.jsonl "
+            f"--out runs\\gd1_mmBERT-base_daydu --encoder models\\mmBERT-base --epochs 1 --bs 16 --accum 1 --k 1 --limit-val 2000 --max-steps 2000"),
+          "# CredData (mục 5.5): tải và đọc bằng code\\creddata_doc.py (xem TIEN_DO mục 10.1, H11), rồi:",
+          p(f"{py} -I -X utf8 code\\build_aux.py --prowl 150000 --issue 100000 --creddata --out data\\processed\\aux_gd1_daydu_creddata"),
+          p(f"{py} -X utf8 code\\train.py --train data\\processed\\aux_gd1_daydu_creddata\\train.jsonl --val data\\processed\\aux_gd1_daydu_creddata\\val.jsonl "
+            f"--out runs\\gd1_ettin-encoder-32m_creddata --epochs 1 --bs 16 --accum 1 --k 1 --limit-val 2000 --max-steps 2000"),
           "", "# ===== 3. Giai đoạn 2 + đánh giá: mỗi dòng bảng dưới đây là một run (khoảng 12–40 phút GPU) ====="]
     seen = set()
     bang_seed = []

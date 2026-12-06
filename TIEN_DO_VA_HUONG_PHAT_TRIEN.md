@@ -433,6 +433,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **H3 (hãng chưa thấy thứ hai, thêm seed Juniper):** Juniper đủ 5 seed: DL giảm FP 78,9 ± 32,3% (22,1–98,4%), sót 1 TP Juniper ở seed 3; TF-IDF 0 sót, 97,6%. Hãng thứ hai là Huawei (329 TP trong test, 323 do bộ sinh): DL không sót TP Huawei nào, giảm FP 97,5 ± 2,1%, nhưng sót 3 và 1 TP batfish của hãng khác ở seed 1 và 2; TF-IDF 0 sót, 96,4%; DL + TF-IDF 0 sót, 97,5 ± 1,1%. Trên Huawei, DL không bất ổn như trên Juniper, nhưng thiết lập Huawei dễ hơn nhiều.
 - **H4 (payload dài và độ trễ):** benchmark `--vo-dai` (payload trung vị 4.298 ký tự, tối đa 404 KB), 3 seed: DL giảm FP 93,3 ± 2,9% nhưng sót 1 TP batfish ở cả 3 seed; TF-IDF 0 sót, 77,8%; DL + TF-IDF 0 sót, 86,4 ± 7,9%. Phát hiện benchmark chỉ lưu 12.000 ký tự đầu của payload; thêm cờ `--giu-toan-van` (0 incident khác ngoài trường `text`) để đo độ trễ trên toàn văn. Checkpoint chính thức N2, CPU 4 luồng: đầu-cuối 96,6 ms (benchmark chính) và 230,9 ms trung bình (payload dài), riêng payload > 100 KB là 618 ms (p95 955 ms).
 - **H11 (giai đoạn 1 với Samsung CredData):** đọc kỹ script tải (chỉ `git fetch` repo công khai), chạy trong `data/raw/creddata`; script gốc hỏng trên Windows (đường dẫn dài, tên file có `<>`), nên viết `code/creddata_doc.py` đọc file qua `git cat-file`. Thu được 54.795 dòng nhãn người (325/337 repo). Thêm cờ `build_aux.py --creddata` (chia theo repo). Giai đoạn 2, 3 seed: sót 1 TP ở seed 2, giảm FP 97,6 ± 1,4% so với N2 98,2 ± 0,6% → **đã thử, không giữ**.
+- **H5 (mmBERT-base thêm 2 seed):** chạy seed 1 và 2 với cấu hình N6. Cả 3 seed đều 0 TP sót, giảm FP 95,9 ± 1,7%, thấp hơn ettin-32m ở từng seed (98,2 ± 0,6%; trung bình −2,3 điểm). DL + TF-IDF với mmBERT: 0 sót cả 3 seed, 95,0 ± 1,6%. Giữ ettin-encoder-32m làm backbone chính. Hai run mmBERT chạy song song tràn bộ nhớ GPU nên phải chạy lần lượt.
 - **H6 (hình):** thêm `code/ve_hinh.py` (chỉ đọc `ket_qua.json`/`bang.json`, không chạy lại model), vẽ 6 hình vào `docs/hinh/`: `ket_qua_chinh.png` (kèm B3, B4), `ablation.png`, `cua_so_v2.png`, `tong_quat_hoa.png` (Juniper 5 seed + Huawei 3 seed), `chia_lai.png` (H1), `kien_truc.png`. Mỗi hình 36–85 KB, dpi 150, chữ tiếng Việt; đã mở từng hình xem lại và sửa chỗ chữ chồng nhau.
 - **H12 (gói tái lập):** thêm `code/tai_lap_bang_chinh.py` (in toàn bộ lệnh dựng benchmark, huấn luyện, đánh giá cho mọi bảng, kèm bảng seed → thư mục run; không chạy gì), `docs/moi_truong.md` (phần cứng, phiên bản Python/torch/transformers…), và 3 phụ lục cho báo cáo cuối kỳ (siêu tham số, lệnh tái lập, prompt LLM; nằm trong commit H7).
 
@@ -860,7 +861,7 @@ TF-IDF không phụ thuộc seed nên giống nhau trong cùng thiết lập.
 - Sau khi sửa cửa sổ (v2) và nhãn (v4), cả hai backbone đều không sót TP nào. mmBERT-base **không** tốt hơn ettin-32m: giảm FP thấp hơn 4 điểm ở cùng seed, và hơi dưới khoảng 5 seed của ettin (95,0–98,6%).
 - Ở C2 (nhãn v2, cửa sổ cũ), mmBERT-base có PR-AUC cao nhất trong 5 backbone (0,997) và giảm FP 98,2%, so với 92,5% của ettin-32m. Lợi thế đó không còn sau khi sửa dữ liệu. Có thể khi bằng chứng bị cắt mất, model lớn bù được phần nào bằng ngữ cảnh khác; điều này chưa kiểm chứng.
 - Chi phí: huấn luyện chậm hơn khoảng 7 lần, model lớn hơn khoảng 10 lần. Giữ ettin-encoder-32m làm backbone chính.
-- Hạn chế: mmBERT-base chỉ chạy 1 seed. Thời gian đo khi GPU chạy song song 1–3 việc khác.
+- Hạn chế: mmBERT-base chỉ chạy 1 seed (H5 đã chạy thêm seed 1 và 2, xem phần H). Thời gian đo khi GPU chạy song song 1–3 việc khác.
 
 **N7. Demo chế độ shadow** (`docs/demo_shadow.md`)
 
@@ -1102,6 +1103,24 @@ TP bị DL sót đều là file test batfish (`pub-003143` ở seed 2026 và 1, 
 | | **TB** | 0,9977 | 0/0/1 | 97,6 ± 1,4 | 85,7 ± 9,4 |
 
 **Kết luận: đã thử, không giữ.** Tiêu chí giữ (0 TP sót ở cả 3 seed **và** giảm FP trung bình tốt hơn N2) không đạt: giai đoạn 1 có CredData sót 1 TP ở seed 2 (`pub-011532`, file test batfish đã gặp ở N2/N3) và giảm FP trung bình thấp hơn (97,6% so với 98,2%). Cấu hình chính thức giữ nguyên. Giống Phần 4 (Prowl lớn), thêm dữ liệu giai đoạn 1 không giúp ở bài toán này: TP khó là đoạn cấu hình ranh giới, còn dữ liệu giai đoạn 1 là dòng mã nguồn.
+
+**H5. mmBERT-base thêm 2 seed** (`runs/h5_mmbert_v4_s{1,2}`, cùng cấu hình với N6: `--encoder models\mmBERT-base --init runs\gd1_mmBERT-base_daydu\best`, benchmark `pub_v4_cs2_n12000`, `--ket-hop`)
+
+| Backbone | Seed | DL PR-AUC | DL TP sót | DL giảm FP % | DL + TF-IDF: sót / giảm FP % |
+|---|---|---|---|---|---|
+| ettin-encoder-32m (N2) | 2026 | 0,9984 | 0 | 98,6 | 0 / 88,5 |
+| | 1 | 0,9982 | 0 | 97,5 | 1 / 98,1 |
+| | 2 | 0,9982 | 0 | 98,4 | 0 / 92,4 |
+| | **TB** | 0,9983 | **0/0/0** | **98,2 ± 0,6** | 93,0 ± 4,8 |
+| mmBERT-base | 2026 (N6) | 0,9967 | 0 | 94,6 | 0 / 93,1 |
+| | 1 | 0,9972 | 0 | 95,3 | 0 / 96,0 |
+| | 2 | 0,9980 | 0 | 97,8 | 0 / 95,7 |
+| | **TB** | 0,9973 | **0/0/0** | 95,9 ± 1,7 | **0/0/0**, 95,0 ± 1,6 |
+
+- mmBERT-base không sót TP nào ở cả 3 seed, nhưng giảm FP thấp hơn ettin-32m ở **từng** seed (chênh −4,0; −2,2; −0,6 điểm; trung bình −2,3). Kết luận của N6 giữ nguyên: backbone lớn không tốt hơn khi cửa sổ và nhãn đã đúng.
+- Kết hợp DL + TF-IDF với mmBERT ổn định hơn với ettin (0 sót ở cả 3 seed, 95,0 ± 1,6% so với 93,0 ± 4,8% và 1 sót ở seed 1), nhưng vẫn thấp hơn DL ettin một mình (98,2%).
+- Chỉ đo trên cách chia gốc; chưa chạy mmBERT trên 3 cách chia mới của H1.
+- Thời gian: seed 2 chạy một mình mất 42,9 phút cả huấn luyện lẫn đánh giá (1,37 giây/bước). Seed 1 mất 223 phút vì 36 phút đầu chạy cùng seed 2. Hai run mmBERT-base chạy cùng lúc làm GPU 16 GB gần đầy bộ nhớ và gần như đứng yên, nên run seed 2 đầu tiên bị dừng sau 21 phút và chạy lại sau seed 1 (ghi trong `runs/log_h5_mmbert_v4_s2.txt`).
 
 ### 10.2 Bài học
 
