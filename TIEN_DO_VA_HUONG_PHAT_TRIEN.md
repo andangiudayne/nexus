@@ -431,6 +431,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **H9 (baseline CredSweeper, B3):** thêm `code/baseline_credsweeper.py`. CredSweeper (MIT, model ML ONNX) chỉ phát hiện được gì đó ở 45,5% TP nhãn v4, nên ở recall 100% không lọc được FP nào (giảm FP 0%, PR-AUC 0,186). Công cụ viết cho mã nguồn, không bao phủ cú pháp cấu hình thiết bị mạng.
 - **H10 (baseline LLM zero-shot, B4; RQ2 một phần):** thêm `code/baseline_llm.py`, Qwen2.5-7B-Instruct (Apache-2.0) 4-bit. Ở recall 100% trên val: sót 1 TP test, giảm FP 9,8%, PR-AUC 0,488; chậm hơn HybridMIL nhiều lần. κ giữa LLM và nhãn quy tắc v4 là 0,156. Xem 20 ca bất đồng: quy tắc đúng 14; 6 ca đáng ngờ đều là file test batfish có IP nội bộ mà v4 vẫn coi là TP. Ghi lại sự cố: lần chạy thử đầu tiên `transformers` tự tải một hub kernel; đã xoá và tắt.
 - **H3 (hãng chưa thấy thứ hai, thêm seed Juniper):** Juniper đủ 5 seed: DL giảm FP 78,9 ± 32,3% (22,1–98,4%), sót 1 TP Juniper ở seed 3; TF-IDF 0 sót, 97,6%. Hãng thứ hai là Huawei (329 TP trong test, 323 do bộ sinh): DL không sót TP Huawei nào, giảm FP 97,5 ± 2,1%, nhưng sót 3 và 1 TP batfish của hãng khác ở seed 1 và 2; TF-IDF 0 sót, 96,4%; DL + TF-IDF 0 sót, 97,5 ± 1,1%. Trên Huawei, DL không bất ổn như trên Juniper, nhưng thiết lập Huawei dễ hơn nhiều.
+- **H4 (payload dài và độ trễ):** benchmark `--vo-dai` (payload trung vị 4.298 ký tự, tối đa 404 KB), 3 seed: DL giảm FP 93,3 ± 2,9% nhưng sót 1 TP batfish ở cả 3 seed; TF-IDF 0 sót, 77,8%; DL + TF-IDF 0 sót, 86,4 ± 7,9%. Phát hiện benchmark chỉ lưu 12.000 ký tự đầu của payload; thêm cờ `--giu-toan-van` (0 incident khác ngoài trường `text`) để đo độ trễ trên toàn văn. Checkpoint chính thức N2, CPU 4 luồng: đầu-cuối 96,6 ms (benchmark chính) và 230,9 ms trung bình (payload dài), riêng payload > 100 KB là 618 ms (p95 955 ms).
 
 ---
 
@@ -1043,6 +1044,38 @@ Theo từng run (nhãn v4), KTC 95% của giảm FP của DL rộng khoảng ±0
 - *Độ bất ổn của DL trên hãng chưa thấy là riêng Juniper hay chung?* Trên Huawei, DL **không** bất ổn như Juniper (giảm FP 95,0–98,8% so với 22,1–98,4%) và không sót TP Huawei nào. Nhưng thiết lập Huawei dễ hơn hẳn: TP Huawei gần như đều do bộ sinh tạo, nên kiểm tra này chưa đủ để nói độ bất ổn chỉ riêng Juniper. Với 5 seed, độ bất ổn của DL trên Juniper vẫn còn (ĐLC 32 điểm, một seed 22,1%).
 - *TF-IDF có ổn định hơn ở hãng thứ hai không?* Có. TF-IDF 0 sót ở cả hai hãng (97,6% Juniper, 96,4% Huawei). DL + TF-IDF ổn định về giảm FP ở cả hai hãng (98,4–98,9% và 96,6–98,7%); trên Huawei nó 0 sót ở cả 3 seed, trên Juniper sót 1 TP Juniper ở 4/5 seed.
 - Ở cả hai thiết lập, TP mà DL sót đều là file test batfish của **hãng đã thấy**, không phải TP của hãng chưa thấy. Điều này khớp với H1: điểm yếu chính là nhóm TP ranh giới do quy tắc nhãn v4 tạo ra, không phải khả năng tổng quát hoá sang cú pháp mới.
+
+**H4. Payload dài và độ trễ trên checkpoint chính thức** (`runs/h4_vodai_v4_s{2026,1,2}`, `runs/h4_do_tre_{thuong,vodai}/do_tre.json`)
+
+*Benchmark payload dài:* `--n 12000 --nhan-v4 --cua-so-v2 --vo-dai` → `data/processed/h4_v4_cs2_vodai` (train 8.451 / val 1.607 / test 1.942; test 268 TP). Độ dài payload (`thong_ke_do_dai.json`): trung vị **4.298 ký tự** (benchmark chính: 1.371), p90 189.118, tối đa 404.195; riêng `llm_api` trung vị 93.073. Lưu ý: `--vo-dai` đổi bộ sinh nên đây là **tập incident khác** benchmark chính, không phải cùng incident với payload dài hơn.
+
+*Kết quả phân loại (cấu hình chính thức, 3 seed, test 268 TP / 1.674 FP):*
+
+| Phương pháp | TP sót (2026/1/2) | Giảm FP % (2026 / 1 / 2) | TB ± ĐLC |
+|---|---|---|---|
+| B1 vector luật | 1/1/1 | 44,7 | 44,7 |
+| B2 TF-IDF | 0/0/0 | 77,8 | 77,8 |
+| DL | **1/1/1** | 92,6 / 90,7 / 96,5 | 93,3 ± 2,9 |
+| DL + TF-IDF | 0/0/0 | 82,5 / 81,2 / 95,5 | 86,4 ± 7,9 |
+
+TP bị DL sót đều là file test batfish (`pub-003143` ở seed 2026 và 1, điểm 0,002 và 0,001; `pub-009261` ở seed 2). PR-AUC của DL 0,995–0,997.
+
+*Benchmark có lưu toàn bộ payload không?* **Không.** `build_public_bench.py` chỉ lưu 12.000 ký tự đầu vào trường `text` (cửa sổ và vector luật thì tính trên toàn văn). Vì vậy độ trễ đầu-cuối đo trên benchmark cũ chỉ là trên ≤ 12.000 ký tự: trên test của benchmark chính, 37/500 incident cắt lại ra cửa sổ khác benchmark vì payload đã bị cắt. Đã thêm cờ **`--giu-toan-van`** (mặc định giữ hành vi cũ) và dựng lại `h4_v4_cs2_vodai_toanvan`: so với `h4_v4_cs2_vodai`, **0 incident khác** về id, nhãn, cửa sổ hay vector luật ở cả 3 split; chỉ khác trường `text` (tối đa 404.195 ký tự). Khi đo trên bản này, cửa sổ cắt lại khớp benchmark ở 500/500 incident.
+
+*Độ trễ* (`code/xuat_onnx.py --cua-so-v2 --threads 4 --n 500`, checkpoint chính thức `runs/n2_v4_cs2_s2026/best`, batch 1, bỏ 5 lần đầu; ms/incident: TB / trung vị / p95). Thêm vào script: độ dài payload thực sự đưa vào, số cửa sổ, và độ trễ theo nhóm độ dài.
+
+| Test | Payload (trung vị / p90 / max ký tự) | Cửa sổ TB | Chỉ model ONNX | Chỉ model PyTorch CPU | Đầu-cuối ONNX |
+|---|---|---|---|---|---|
+| Benchmark chính (`pub_v4_cs2_n12000`, cắt 12.000) | 1.410 / 9.635 / 12.000 | 2,51 | 94,0 / 76,9 / 208,0 | 84,0 / 71,2 / 177,3 | **96,6 / 81,3 / 211,9** |
+| Payload dài toàn văn (`h4_v4_cs2_vodai_toanvan`) | 4.509 / 198.000 / 384.502 | 2,56 | 96,1 / 76,7 / 222,3 | 86,0 / 73,1 / 191,5 | **230,9 / 138,4 / 737,8** |
+
+Đầu-cuối trên payload dài, theo nhóm độ dài: < 10 KB (301 incident) 105,9 / 92,6 / 223,9; 10–100 KB (97) 231,7 / 222,6 / 361,8; **> 100 KB (97) 618,1 / 600,9 / 954,5**. Điểm ONNX lệch PyTorch tối đa 3·10⁻⁷ và 5·10⁻⁷.
+
+**Nhận xét:**
+- Trên payload dài, DL vẫn giảm FP nhiều hơn TF-IDF (93,3% so với 77,8%) nhưng **sót 1 TP ở cả 3 seed** (file test batfish), trong khi TF-IDF và DL + TF-IDF không sót. Kết quả này nhất quán với H1: TP ranh giới loại batfish là điểm yếu của DL.
+- Thời gian chạy model gần như không đổi theo độ dài payload (vì chỉ đọc ≤ 8 cửa sổ). Phần tăng thêm nằm ở quét regex và giải escape trên toàn văn: với payload > 100 KB, đầu-cuối khoảng 0,6 giây trung bình, 0,95 giây ở p95, trên 4 luồng CPU. Vẫn dùng được cho chế độ shadow, nhưng cần lưu ý nếu đặt trên đường đi đồng bộ của request.
+- Độ trễ đo khi GPU đang chạy song song 4 run huấn luyện (H11, H5), nên CPU không rảnh hoàn toàn. Số ở benchmark chính (96,6 ms đầu-cuối) gần với C8 (104,7 ms, checkpoint khác).
+- Đây là độ trễ đo trên payload dài **thật sự**, không chỉ 12.000 ký tự đầu; hạn chế "độ trễ đo trên checkpoint khác" và "chưa đo trên payload hàng trăm KB" đã được xử lý.
 
 ### 10.2 Bài học
 

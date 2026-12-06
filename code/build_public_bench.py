@@ -588,6 +588,9 @@ def main():
     ap.add_argument("--muoi-chia", default="", metavar="CHUOI",
                     help="(H1) đổi cách chia train/val/test theo nhóm nguồn: thêm CHUOI vào khoá trước khi băm. "
                          "Rỗng (mặc định) = cách chia cũ. Dùng để kiểm tra kết quả trên một tập test chưa từng xem")
+    ap.add_argument("--giu-toan-van", action="store_true",
+                    help="(H4) lưu toàn bộ payload vào trường text (mặc định chỉ 12.000 ký tự đầu). Không đổi incident, "
+                         "nhãn, cửa sổ hay vector luật; chỉ để đo độ trễ đầu-cuối trên payload dài")
     a = ap.parse_args()
     global MUOI_CHIA
     MUOI_CHIA = a.muoi_chia
@@ -738,7 +741,8 @@ def main():
             stats["bo_khong_khop_luat"] += 1
             continue
         rec["text_len"] = len(text)
-        rec["text"] = text[:12000]       # giữ phần đầu để xem; vector luật + cửa sổ đã tính trên toàn văn
+        # giữ phần đầu để xem; vector luật + cửa sổ đã tính trên toàn văn. (H4) --giu-toan-van: lưu cả payload để đo độ trễ
+        rec["text"] = text if a.giu_toan_van else text[:12000]
         out[split].append(rec)
         if label_ra != label:
             stats[f"v4_doi_nhan:{meta['v4_doi_nhan']}"] += 1

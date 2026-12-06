@@ -118,7 +118,7 @@ def main():
         lech.append(float(max(abs(p1 - p2).max(), abs(p1 - p3).max())))
 
     # đầu-cuối: từ payload thô (đã cắt 12.000 ký tự khi lưu benchmark) -> regex + cửa sổ -> tokenize -> ONNX
-    t_dc = []
+    t_dc, dai, n_cs, cs_khac = [], [], [], 0
     for r in rows:
         t0 = time.perf_counter()
         rec = C.featurize_record({"text": r["text"]}, rules, k=cfg["k"], cua_so_v2=a.cua_so_v2)
@@ -126,13 +126,27 @@ def main():
         x = vao(collate([IncidentDataset([rec], cfg["rule_names"], tok, cfg["k"], cfg["max_len"])[0]]))
         sess.run(None, {k: v.numpy() for k, v in zip(TEN_VAO, x)})
         t_dc.append(1000 * (time.perf_counter() - t0))
+        dai.append(len(r["text"]))
+        n_cs.append(len(rec.get("windows") or []))
+        # (H4) cửa sổ cắt lại từ payload đã lưu có giống cửa sổ trong benchmark không (khác nếu payload đã bị cắt bớt)
+        cs_khac += [w["window"] for w in rec.get("windows") or []] != [w["window"] for w in r.get("windows") or []]
 
     kq = {"ckpt": str(a.ckpt), "threads": a.threads, "cpu": os.environ.get("PROCESSOR_IDENTIFIER", ""),
           "cua_so_v2": a.cua_so_v2, "so_cua_so_TB": float(np.mean([len(r.get("windows") or []) for r in rows])),
           "chi_model_onnx": thong_ke(t_onnx[5:]), "chi_model_torch_cpu": thong_ke(t_torch[5:]),
           "dau_cuoi_onnx": thong_ke(t_dc[5:]), "sai_lech_diem_onnx_vs_torch_max": float(max(lech)),
           "kich_thuoc_onnx_MB": round(f.stat().st_size / 1e6, 1),
-          "ghi_chu": "batch 1; bỏ 5 lần đầu (khởi động); payload đầu-cuối là 12.000 ký tự đầu đã lưu trong benchmark"}
+          "ghi_chu": "batch 1; bỏ 5 lần đầu (khởi động); payload đầu-cuối là trường text đã lưu trong benchmark "
+                     "(12.000 ký tự đầu, trừ khi benchmark dựng với --giu-toan-van)"}
+    # (H4) độ dài payload thực sự đưa vào đầu-cuối, và độ trễ theo nhóm độ dài
+    dai_, tdc_ = np.asarray(dai[5:]), np.asarray(t_dc[5:])
+    kq["payload_dau_cuoi_ky_tu"] = {"trung_vi": float(np.median(dai_)), "p90": float(np.percentile(dai_, 90)), "max": int(dai_.max())}
+    kq["so_cua_so_dau_cuoi_TB"] = float(np.mean(n_cs[5:]))
+    kq["so_incident_cua_so_khac_benchmark"] = int(cs_khac)
+    for ten, lo, hi in (("duoi_10KB", 0, 10_000), ("10_100KB", 10_000, 100_000), ("tren_100KB", 100_000, 10 ** 9)):
+        m = (dai_ >= lo) & (dai_ < hi)
+        if m.any():
+            kq[f"dau_cuoi_onnx_{ten}"] = thong_ke(tdc_[m])
     if a.int8:   # lượng tử hoá INT8 động: trọng số Linear/MatMul về int8, tính toán vẫn trên CPU
         from onnxruntime.quantization import QuantType, quantize_dynamic
         f8 = out / "hybridmil_int8.onnx"
