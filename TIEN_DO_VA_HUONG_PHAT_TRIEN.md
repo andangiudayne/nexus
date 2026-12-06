@@ -430,6 +430,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **H2 (khoảng tin cậy bootstrap):** thêm `code/khoang_tin_cay.py`: bootstrap 2.000 lần trên incident test, ngưỡng giữ cố định theo val. Điểm tính lại khớp `ket_qua.json` ở cả 10 run N2. Nhãn v4: DL hơn TF-IDF **+21,9 điểm giảm FP (KTC 95%: +20,0 đến +23,8)**. Nhãn v2: DL kém TF-IDF −20,9 điểm (−22,9 đến −19,0), DL + TF-IDF hơn TF-IDF +5,4 điểm (+4,2 đến +6,6).
 - **H9 (baseline CredSweeper, B3):** thêm `code/baseline_credsweeper.py`. CredSweeper (MIT, model ML ONNX) chỉ phát hiện được gì đó ở 45,5% TP nhãn v4, nên ở recall 100% không lọc được FP nào (giảm FP 0%, PR-AUC 0,186). Công cụ viết cho mã nguồn, không bao phủ cú pháp cấu hình thiết bị mạng.
 - **H10 (baseline LLM zero-shot, B4; RQ2 một phần):** thêm `code/baseline_llm.py`, Qwen2.5-7B-Instruct (Apache-2.0) 4-bit. Ở recall 100% trên val: sót 1 TP test, giảm FP 9,8%, PR-AUC 0,488; chậm hơn HybridMIL nhiều lần. κ giữa LLM và nhãn quy tắc v4 là 0,156. Xem 20 ca bất đồng: quy tắc đúng 14; 6 ca đáng ngờ đều là file test batfish có IP nội bộ mà v4 vẫn coi là TP. Ghi lại sự cố: lần chạy thử đầu tiên `transformers` tự tải một hub kernel; đã xoá và tắt.
+- **H3 (hãng chưa thấy thứ hai, thêm seed Juniper):** Juniper đủ 5 seed: DL giảm FP 78,9 ± 32,3% (22,1–98,4%), sót 1 TP Juniper ở seed 3; TF-IDF 0 sót, 97,6%. Hãng thứ hai là Huawei (329 TP trong test, 323 do bộ sinh): DL không sót TP Huawei nào, giảm FP 97,5 ± 2,1%, nhưng sót 3 và 1 TP batfish của hãng khác ở seed 1 và 2; TF-IDF 0 sót, 96,4%; DL + TF-IDF 0 sót, 97,5 ± 1,1%. Trên Huawei, DL không bất ổn như trên Juniper, nhưng thiết lập Huawei dễ hơn nhiều.
 
 ---
 
@@ -1012,6 +1013,36 @@ Theo từng run (nhãn v4), KTC 95% của giảm FP của DL rộng khoảng ±0
 - LLM thiên về LEAK khi thấy bất kỳ chuỗi trông giống bí mật nào (SQL seed, template), và đôi khi bỏ qua TP khi đầu payload là tài liệu có placeholder. Prompt zero-shot chưa được tinh chỉnh; few-shot hoặc fine-tune có thể tốt hơn, nhưng không làm trong đề tài này.
 - κ thấp (0,156) không có nghĩa nhãn quy tắc sai nhiều: trong 20 ca bất đồng, quy tắc đúng 14. Nhưng 6 ca đáng ngờ đều cùng một nhóm (file test batfish có IP nội bộ được v4 giữ là TP), trùng với nhóm TP mà DL sót ở H1. Đây là điểm yếu cụ thể nhất của quy tắc nhãn v4.
 - Sự cố khi chạy: lần đầu, `transformers` tự tải "hub kernel" `kernels-community/liger-kernels` (266 KB mã Python) từ Hugging Face về cache và import một phần trước khi lỗi vì thiếu `triton`, do script mới chưa đặt `USE_HUB_KERNELS=NO` như `model.py`. Đã xoá bản tải về và thêm biến này vào `baseline_llm.py`; lần chạy chính thức không tải kernel nào. Khi kiểm tra cache cũng thấy hai kernel `activation`, `rotary` tải ngày 03/12/2026 (trước khi tắt ở mục 9 ngày 03/12), trái với ghi chú cũ rằng chưa có kernel nào được tải.
+
+**H3. Hãng chưa thấy thứ hai, và thêm seed cho Juniper** (`code/tong_quat_hoa.py --them-tfidf`; run `runs/h3_juniper_v4_s{3,4}`, `runs/h3_huawei_v4_s{2026,1,2}`)
+
+*Thiết lập:*
+- **Juniper:** thêm seed 3 và 4 trên `pub_v4_cs2_n12000_c7` (giống N5), đủ 5 seed.
+- **Hãng thứ hai: Huawei.** `--n 12000 --nhan-v4 --cua-so-v2 --cfg-da-hang --giu-rieng-hang huawei` → `data/processed/h3_v4_cs2_huawei` (train 8.254 / val 1.559 / test 2.187 incident; test 534 TP). Cần `--cfg-da-hang` để có Huawei thật. Mọi cấu hình Huawei (23 file) và bộ sinh `huawei_vrp` chỉ nằm trong test. Test có **329 TP Huawei** (≥ 50 nên không cần thay bằng `cisco_ios`), nhưng chỉ 6 TP trong số đó là cấu hình Huawei thật công khai; 323 TP còn lại do bộ sinh `huawei_vrp` tạo. Benchmark này khác benchmark chính ở cờ `--cfg-da-hang`, nên chỉ so trong nội bộ thiết lập.
+- 3 seed (2026, 1, 2), `evaluate.py --ket-hop`, rồi `tong_quat_hoa.py --them-tfidf`. Tổng TP sót và giảm FP tính lại khớp `ket_qua.json` ở mọi run.
+
+**Bảng H3.** Mỗi ô: TP sót của hãng chưa thấy / TP sót tổng / giảm FP %.
+
+| Hãng chưa thấy | Seed | TP của hãng (test) | DL | TF-IDF (B2) | DL + TF-IDF |
+|---|---|---|---|---|---|
+| Juniper | 2026 (N5) | 308 | 0 / 1 / 96,7 | 0 / 0 / 97,6 | 1 / 1 / 98,9 |
+| | 1 (N5) | 308 | 0 / 0 / **22,1** | 0 / 0 / 97,6 | 1 / 1 / 98,5 |
+| | 2 (N5) | 308 | 0 / 0 / 82,6 | 0 / 0 / 97,6 | 1 / 1 / 98,8 |
+| | 3 | 308 | **1** / 2 / 98,4 | 0 / 0 / 97,6 | 1 / 2 / 98,9 |
+| | 4 | 308 | 0 / 0 / 94,6 | 0 / 0 / 97,6 | 0 / 0 / 98,4 |
+| | **5 seed** | | sót hãng 1 lượt, sót tổng 3 lượt / **78,9 ± 32,3** (22,1–98,4) | 0 / 0 / 97,6 | sót hãng 4 lượt / 98,7 ± 0,2 |
+| Huawei | 2026 | 329 | 0 / 0 / 95,0 | 0 / 0 / 96,4 | 0 / 0 / 96,6 |
+| | 1 | 329 | 0 / **3** / 98,8 | 0 / 0 / 96,4 | 0 / 0 / 98,7 |
+| | 2 | 329 | 0 / **1** / 98,6 | 0 / 0 / 96,4 | 0 / 0 / 97,3 |
+| | **3 seed** | | sót hãng 0, sót tổng 4 lượt / 97,5 ± 2,1 | 0 / 0 / 96,4 | **0 / 0 / 97,5 ± 1,1** |
+
+- TP bị DL sót: Juniper seed 3: `pub-002554` (file test Junos của batfish, cũng là TP mà DL + TF-IDF sót ở N5) và `pub-011336` (Palo Alto, cũng sót ở N5 seed 2026). Huawei seed 1: `pub-005289`, `pub-006715`, `pub-004604`; seed 2: `pub-004604`. Cả 4 đều là file cấu hình batfish **không phải Huawei** (hãng đã thấy khi huấn luyện), cùng loại TP với H1.
+- Điểm DL thấp nhất của TP Huawei là 0,9993: các TP Huawei rất dễ nhận ra, vì 323/329 là cấu hình do bộ sinh (có `irreversible-cipher`, `local-user … password`, `snmp-agent community`), định dạng khác hẳn mọi FP.
+
+**Trả lời câu hỏi:**
+- *Độ bất ổn của DL trên hãng chưa thấy là riêng Juniper hay chung?* Trên Huawei, DL **không** bất ổn như Juniper (giảm FP 95,0–98,8% so với 22,1–98,4%) và không sót TP Huawei nào. Nhưng thiết lập Huawei dễ hơn hẳn: TP Huawei gần như đều do bộ sinh tạo, nên kiểm tra này chưa đủ để nói độ bất ổn chỉ riêng Juniper. Với 5 seed, độ bất ổn của DL trên Juniper vẫn còn (ĐLC 32 điểm, một seed 22,1%).
+- *TF-IDF có ổn định hơn ở hãng thứ hai không?* Có. TF-IDF 0 sót ở cả hai hãng (97,6% Juniper, 96,4% Huawei). DL + TF-IDF ổn định về giảm FP ở cả hai hãng (98,4–98,9% và 96,6–98,7%); trên Huawei nó 0 sót ở cả 3 seed, trên Juniper sót 1 TP Juniper ở 4/5 seed.
+- Ở cả hai thiết lập, TP mà DL sót đều là file test batfish của **hãng đã thấy**, không phải TP của hãng chưa thấy. Điều này khớp với H1: điểm yếu chính là nhóm TP ranh giới do quy tắc nhãn v4 tạo ra, không phải khả năng tổng quát hoá sang cú pháp mới.
 
 ### 10.2 Bài học
 
