@@ -43,8 +43,11 @@ def h(s):
     return int(hashlib.md5(s.encode("utf-8")).hexdigest(), 16)
 
 
+MUOI_CHIA = ""  # (H1) chuỗi "muối" thêm vào khoá trước khi băm; rỗng = cách chia mặc định (giữ nguyên như cũ)
+
+
 def split_of(key, test_frac=0.15, val_frac=0.15):
-    x = (h(key) % 10000) / 10000
+    x = (h(MUOI_CHIA + key if MUOI_CHIA else key) % 10000) / 10000
     return "test" if x < test_frac else "val" if x < test_frac + val_frac else "train"
 
 
@@ -582,7 +585,12 @@ def main():
                     help="(N1) quy tắc nhãn v4 (đã gồm --nhan-v2): ĐỔI NHÃN TP->FP, không đổi incident. Đoạn cấu hình "
                          "không có giá trị bí mật (placeholder theo v3) chỉ là TP khi >= 10 dòng VÀ có định danh hạ tầng "
                          "thật (IP RFC 1918, hostname/sysname/neighbor không phải tên mẫu). Ghi thêm v4_doi_nhan.jsonl")
+    ap.add_argument("--muoi-chia", default="", metavar="CHUOI",
+                    help="(H1) đổi cách chia train/val/test theo nhóm nguồn: thêm CHUOI vào khoá trước khi băm. "
+                         "Rỗng (mặc định) = cách chia cũ. Dùng để kiểm tra kết quả trên một tập test chưa từng xem")
     a = ap.parse_args()
+    global MUOI_CHIA
+    MUOI_CHIA = a.muoi_chia
     if a.nhan_v4 and a.nhan_v3:
         sys.exit("[!] --nhan-v4 đã gồm phần cần thiết của v3; không bật cùng --nhan-v3.")
     rng = random.Random(a.seed)

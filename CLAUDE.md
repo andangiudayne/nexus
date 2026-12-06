@@ -2,7 +2,7 @@
 
 Đề tài nghiên cứu sinh viên **NEXUS 2026**: phân loại cảnh báo DLP thật/giả (TP/FP) bằng model HybridMIL. Tài liệu chính: `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` (dữ liệu, regex, kiến trúc, tiến độ, lộ trình). Hướng dẫn cài và chạy trên máy mới: `HUONG_DAN_MAY_MOI.md`. Người dùng nói tiếng Việt; trả lời bằng tiếng Việt.
 
-> **Ưu tiên hiện tại (hạn nộp 17/12/2026):** làm theo [NUOC_RUT_17_12.md](NUOC_RUT_17_12.md).
+> **Ưu tiên hiện tại (hạn nộp 17/12/2026):** `NUOC_RUT_17_12.md` (N1–N8) đã xong. Giờ làm theo [HOAN_THIEN_12_12.md](HOAN_THIEN_12_12.md) (H1–H8).
 >
 > **Trên máy mới:** khi người dùng bảo "làm", hãy đọc và làm theo [VIEC_CHO_CLAUDE.md](VIEC_CHO_CLAUDE.md) từ phần 0 đến hết. File đó gồm cài môi trường, chạy mốc, mở rộng dữ liệu và hoàn thiện model.
 
