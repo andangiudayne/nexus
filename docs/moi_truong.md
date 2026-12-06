@@ -32,6 +32,6 @@ Biến môi trường: `USE_HUB_KERNELS=NO` (đặt sẵn trong `code/model.py`;
 
 ## Ghi chú về thời gian chạy
 
-- Thời gian huấn luyện ghi trong báo cáo đo khi GPU chạy song song 2–4 thí nghiệm, nên chỉ để tham khảo. Một run giai đoạn 2 (ettin-encoder-32m, 3 epoch) mất khoảng 12–15 phút khi chạy cùng 3 việc khác ở tuần 4, và 22–44 phút khi chạy cùng 1–3 việc khác ở tuần 5 (GPU gần đầy bộ nhớ). mmBERT-base (H5): hai run chạy cùng lúc làm tràn bộ nhớ GPU và gần như đứng yên, nên phải chạy lần lượt.
+- Thời gian huấn luyện ghi trong báo cáo đo khi GPU chạy song song 2–4 thí nghiệm, nên chỉ để tham khảo. Một run giai đoạn 2 (ettin-encoder-32m, 3 epoch) mất khoảng 12–15 phút khi chạy cùng 3 việc khác ở tuần 4, và 22–44 phút khi chạy cùng 1–3 việc khác ở tuần 5 (GPU gần đầy bộ nhớ). mmBERT-base (H5): hai run chạy cùng lúc làm tràn bộ nhớ GPU và gần như đứng yên, nên phải chạy lần lượt; một run chạy một mình mất khoảng 43 phút (1,37 giây/bước) cả huấn luyện lẫn đánh giá.
 - Độ trễ CPU (C8, H4) đo bằng `code/xuat_onnx.py --threads 4` khi GPU đang chạy các thí nghiệm khác.
 - Kết quả có thể lệch nhẹ giữa các máy do phép toán GPU không tất định; mỗi bảng chính dùng 3–5 seed vì lý do này.
