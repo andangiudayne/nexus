@@ -1,15 +1,17 @@
 # Hoàn thiện kết quả trước khi nộp (hạn thí nghiệm 12/12/2026)
 
-File này dành cho **Claude Code trên máy mới**, làm tiếp sau `NUOC_RUT_17_12.md` (N1–N8 đã xong). Người dùng chỉ cần nói *"đọc HOAN_THIEN_12_12.md rồi làm"*. Làm lần lượt H1 → H8, không cần hỏi lại. Trả lời người dùng bằng tiếng Việt.
+File này dành cho **Claude Code trên máy mới**, làm tiếp sau `NUOC_RUT_17_12.md` (N1–N8 đã xong). Người dùng chỉ cần nói *"đọc HOAN_THIEN_12_12.md rồi làm"*. Làm H1 → H12 theo thứ tự ưu tiên bên dưới, rồi H8 (báo lại) cuối cùng, không cần hỏi lại. Trả lời người dùng bằng tiếng Việt.
 
 **Mục tiêu:** trả lời trước các câu hỏi khó nhất mà giảng viên có thể đặt cho bản báo cáo hiện tại, và lấp các hạn chế đang ghi trong mục 7 của `BAO_CAO_CUOI_KY.md`.
 
 **Hạn:**
-- Thí nghiệm H1–H5 xong **trước hết ngày 12/12/2026**.
-- Cập nhật báo cáo và hình (H6–H7) xong **trước 13/12**.
+- Thí nghiệm (H1–H5, H9–H11) xong **trước hết ngày 12/12/2026**.
+- Hình, gói tái lập và báo cáo (H6, H7, H12) xong **trước 13/12**.
 - Từ 14/12, người dùng làm slide và sửa báo cáo.
 
-**Thứ tự ưu tiên:** H1 > H2 > H3 > H4 > H6 > H7 > H5. Nếu thiếu thời gian thì bỏ từ cuối danh sách lên, và ghi rõ đã bỏ mục nào.
+**Thứ tự làm và ưu tiên:** H1 > H2 > H10 > H9 > H3 > H4 > H11 > H5, sau đó H6 > H12 > H7 > H8 (H7 và H8 luôn làm cuối, sau khi có hết số). Các thí nghiệm GPU độc lập (H1, H3, H4, H5, H10, H11) nên xếp hàng chạy song song ngay từ đầu. Nếu thiếu thời gian thì bỏ từ cuối danh sách ưu tiên lên, và ghi rõ đã bỏ mục nào.
+
+**Mục tiêu chất lượng:** báo cáo cuối kỳ phải trả lời được các câu hỏi phản biện: *kết quả có phụ thuộc cách chia không (H1)? Khác biệt có ý nghĩa thống kê không (H2)? Sao không dùng LLM (H10) hay công cụ có sẵn (H9)? Có tổng quát hoá không (H3)? Có chạy được thực tế không (H4)? Người khác có tái lập được không (H12)?*
 
 ---
 
@@ -118,13 +120,53 @@ Chữ trong hình bằng tiếng Việt, có dấu (font DejaVu Sans là đủ).
 
 ## H7. Cập nhật `BAO_CAO_CUOI_KY.md`
 
-1. Thêm kết quả H1–H5 vào đúng mục: H1 vào mục 4 hoặc 5 (một mục con mới "Kiểm tra trên cách chia mới"), H2 vào bảng chính, H3 vào 5.4, H4 vào 5.6 và mục 7.
+1. Thêm kết quả H1–H5, H9–H11 vào đúng mục: H1 vào mục 4 hoặc 5 (một mục con mới "Kiểm tra trên cách chia mới"), H2 vào bảng chính, H9 và H10 thành dòng B3, B4 trong bảng chính, H10 (κ) vào câu trả lời RQ2, H3 vào 5.4, H4 vào 5.6, H11 vào 5.5 và mục 7. Bỏ "CredData" khỏi hướng phát triển nếu H11 đã làm.
 2. Chèn các hình H6 vào chỗ phù hợp.
 3. **Sửa mục 6 (RQ) và mục 7 (Hạn chế) cho khớp số mới.** Ví dụ, nếu H1 cho thấy nhãn v4 vẫn tốt trên cách chia mới, sửa câu hạn chế về nhãn v4 thành "đã kiểm tra trên 3 cách chia khác: …". Nếu không tốt, nói rõ.
 4. Thêm phần **Tóm tắt** ở đầu báo cáo (khoảng 200 từ): bài toán, phương pháp, kết quả chính kèm số, hạn chế chính.
 5. Đọc lại toàn bộ báo cáo: số nào cũng phải khớp với mục 10 hoặc `ket_qua.json`. Không có tên tổ chức, dữ liệu hay số liệu không công khai.
 
 **Xong khi** báo cáo đã cập nhật, đọc lại một lượt, không có số nào mâu thuẫn. Commit `H7: cập nhật báo cáo cuối kỳ`.
+
+## H9. Baseline công cụ có sẵn: CredSweeper
+
+Giảng viên sẽ hỏi "đã có công cụ nào làm việc này chưa, model của bạn so với nó thế nào". Thêm một baseline là công cụ phát hiện bí mật mã nguồn mở có lọc FP bằng ML.
+
+1. Cài `credsweeper` (Samsung, license MIT) bằng pip vào `.venv`. Kiểm tra license trên PyPI/GitHub trước khi cài. Model ML của nó là ONNX, không phải pickle; nếu gói cần nạp file `.pkl`/`.bin` thì **dừng**, ghi lại và bỏ mục này.
+2. Viết `code/baseline_credsweeper.py`. Với mỗi incident test, chạy CredSweeper (có bật bộ lọc ML) trên payload, lấy điểm cao nhất trong các phát hiện làm điểm của incident; không có phát hiện thì điểm = 0. Chọn ngưỡng recall 100% trên val giống các baseline khác.
+3. Thêm dòng **B3 CredSweeper** vào bảng chính (nhãn v4 và v2, payload thường). Ghi rõ: CredSweeper được thiết kế cho mã nguồn, không cho cấu hình thiết bị mạng, nên đây là so sánh với công cụ có sẵn, không phải đánh giá công cụ đó.
+
+**Xong khi** có dòng B3 trong bảng chính. Commit `H9: baseline CredSweeper`.
+
+## H10. Baseline LLM zero-shot (và trả lời một phần RQ2)
+
+Câu hỏi tự nhiên: "sao không dùng LLM luôn?". Đo xem một LLM mã nguồn mở chạy cục bộ làm được đến đâu, và chi phí ra sao.
+
+1. Model: **Qwen2.5-7B-Instruct** (Apache-2.0). Chỉ tải `.safetensors` qua `scripts/tai_ve.py` hoặc `huggingface_hub` với `allow_patterns=["*.safetensors","*.json","*.txt","*.model"]`. Nếu không vừa 16 GB VRAM ở bf16 thì nạp 4-bit (`bitsandbytes`). Nếu Qwen2.5-7B không dùng được thì thay bằng một model Apache-2.0/MIT cỡ 3–8B và ghi lý do. Kiểm tra license trước khi tải.
+2. Viết `code/baseline_llm.py`. Prompt tiếng Anh, zero-shot, cho model đọc **các cửa sổ** của incident (giống đầu vào của HybridMIL) và trả lời một từ `LEAK` hoặc `BENIGN`. Lấy điểm = P(LEAK) từ logit của token đầu tiên để chọn được ngưỡng recall 100% trên val. Ghi prompt đầy đủ vào báo cáo (phụ lục).
+3. Đánh giá trên val + test của `pub_v4_cs2_n12000` (khoảng 3.500 incident). Đo: PR-AUC, TP sót và giảm FP ở recall 100%, và **thời gian mỗi incident trên GPU**, so với HybridMIL.
+4. **RQ2 (một phần):** tính Cohen's κ giữa nhãn LLM (ngưỡng 0,5) và nhãn quy tắc v4 trên test; xem bằng mắt 20 ca hai bên bất đồng, ghi bên nào đúng. Ghi rõ đây chỉ là so với **nhãn quy tắc**, chưa phải nhãn người.
+
+**Xong khi** có dòng B4 LLM trong bảng chính, có κ và phân tích 20 ca bất đồng. Commit `H10: baseline LLM zero-shot`.
+
+## H11. Giai đoạn 1 với Samsung CredData (người dùng đã đồng ý ngày 06/12/2026)
+
+CredData (Samsung, MIT; ~73.800 dòng có **nhãn người**) chỉ phát hành nhãn và script tải lại mã nguồn từ GitHub.
+
+1. Clone `Samsung/CredData` vào **thư mục riêng** `data\raw\creddata`. **Đọc toàn bộ script tải** (`download_data.py` và các file nó gọi) trước khi chạy. Chỉ chạy nếu script chỉ tải repo công khai và ghi file dữ liệu; nếu nó chạy mã tải về, nạp pickle hay làm gì khác thì dừng và ghi lại. Chạy bằng Python của `.venv`, với thư mục làm việc là `data\raw\creddata`.
+2. Thêm CredData vào `build_aux.py` sau cờ mới `--creddata`. Chia train/val theo repo nguồn, không trộn dòng của cùng một repo giữa hai split.
+3. Huấn luyện giai đoạn 1 mới → `runs\gd1_ettin-encoder-32m_creddata`. Rồi chạy cấu hình chính thức 3 seed trên `pub_v4_cs2_n12000` với `--init` mới. So với N2 cùng seed.
+4. Chỉ đổi cấu hình chính thức nếu 0 TP sót ở cả 3 seed **và** giảm FP trung bình tốt hơn N2. Nếu không thì ghi là "đã thử, không giữ".
+
+**Xong khi** có bảng so sánh giai đoạn 1 cũ và mới. Commit `H11: giai đoạn 1 với CredData`.
+
+## H12. Gói tái lập kết quả
+
+1. Viết `code/tai_lap_bang_chinh.py`: in ra (không chạy lại) toàn bộ lệnh để dựng lại benchmark, huấn luyện và đánh giá ra Bảng 1–5. Kèm theo bảng `seed → thư mục run`.
+2. Ghi phiên bản Python, torch, transformers, GPU vào `docs/moi_truong.md`.
+3. Thêm phụ lục vào `BAO_CAO_CUOI_KY.md`: siêu tham số đầy đủ, lệnh tái lập, prompt LLM (H10).
+
+**Xong khi** một người khác đọc phụ lục là chạy lại được bảng chính. Commit `H12: gói tái lập`.
 
 ## H8. Báo lại cho người dùng
 
