@@ -425,6 +425,9 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **N7 (demo chế độ shadow):** `docs/demo_shadow.md`. `predict.py --kem-doan` trên test nhãn v4 với model N2 seed 2026: giữ 236 alert (12,1%), giữ 211/211 TP, lọc 1.711/1.736 FP (98,6%), khớp `evaluate.py`. Có 10 dòng mẫu kèm đoạn đã che và cửa sổ quyết định. Độ trễ CPU lấy từ C8.
 - **N8 (nháp báo cáo cuối kỳ):** `BAO_CAO_CUOI_KY.md`, 9 mục theo `NUOC_RUT_17_12.md`. Mọi số lấy từ `ket_qua.json` hoặc mục 10. Còn để trống: họ tên, mã sinh viên, lớp, giảng viên hướng dẫn.
 
+**Tuần 5 (07–13/12/2026): Hoàn thiện kết quả trước khi nộp (`HOAN_THIEN_12_12.md`).** Kết quả chi tiết ở mục 10.1, phần H.
+- **H2 (khoảng tin cậy bootstrap):** thêm `code/khoang_tin_cay.py`: bootstrap 2.000 lần trên incident test, ngưỡng giữ cố định theo val. Điểm tính lại khớp `ket_qua.json` ở cả 10 run N2. Nhãn v4: DL hơn TF-IDF **+21,9 điểm giảm FP (KTC 95%: +20,0 đến +23,8)**. Nhãn v2: DL kém TF-IDF −20,9 điểm (−22,9 đến −19,0), DL + TF-IDF hơn TF-IDF +5,4 điểm (+4,2 đến +6,6).
+
 ---
 
 ## 10. Kết quả hiện có và bài học
@@ -864,6 +867,47 @@ Chạy `code/predict.py --kem-doan` với `runs/n2_v4_cs2_s2026/best` trên test
 **N8. Nháp báo cáo cuối kỳ** (`BAO_CAO_CUOI_KY.md`)
 
 Bố cục 9 mục theo `NUOC_RUT_17_12.md`. Bảng chính là N2 nhãn v4 (5 seed), kèm bảng nhãn v2 để đối chiếu. Ở RQ4, báo cáo nói rõ DL dùng riêng chưa hơn TF-IDF một cách nhất quán. DL chỉ hơn rõ khi dùng nhãn v4, hãng đã thấy, ở recall 100%. Ở nhãn v2 thì DL kém TF-IDF, ở recall 99% thì gần ngang, và trên hãng chưa thấy thì DL bất ổn. Người dùng cần tự điền họ tên, mã sinh viên, lớp và giảng viên hướng dẫn.
+
+#### H. Hoàn thiện kết quả (tuần 5, `HOAN_THIEN_12_12.md`)
+
+**H2. Khoảng tin cậy bootstrap theo mẫu test** (`code/khoang_tin_cay.py` → `runs/h2_ktc/KTC.md`, `ktc.json`)
+
+*Cách tính:* ngưỡng mỗi phương pháp **giữ cố định** (recall 100% trên val, lấy từ `ket_qua.json`), chỉ lấy mẫu lại tập test: 2.000 lần, có hoàn lại, seed 12345. Cùng một mẫu bootstrap dùng cho mọi phương pháp và mọi seed, nên hiệu giữa hai phương pháp là so sánh cặp. Điểm TF-IDF (B2) trên test được tính lại giống hệt `evaluate.py`; số FP còn lại và TP sót tính lại **khớp `ket_qua.json` ở cả 10 run N2**. "Giảm FP TB theo seed" là trung bình 5 seed; KTC 95% là phân vị 2,5–97,5 của trung bình đó qua các lần bootstrap. KTC này chỉ phản ánh độ bất định do **mẫu test**, không gồm độ dao động theo seed (đã có ở ĐLC trong Bảng N2).
+
+*Nhãn v4* (`pub_v4_cs2_n12000`, 5 seed N2; test 1.947 incident, 211 TP):
+
+| Phương pháp | Giảm FP % (TB 5 seed) | KTC 95% | P(mọi seed 0 TP sót) |
+|---|---|---|---|
+| DL | 97,5 | 96,9 – 98,1 | 1,000 |
+| TF-IDF (B2) | 75,6 | 73,6 – 77,6 | 1,000 |
+| DL + TF-IDF | 91,7 | 90,7 – 92,6 | 0,387 |
+
+| So sánh cặp | Hiệu (điểm %) | KTC 95% | P(hiệu > 0) |
+|---|---|---|---|
+| DL − TF-IDF | **+21,9** | +20,0 – +23,8 | 1,000 |
+| (DL + TF-IDF) − TF-IDF | +16,0 | +14,5 – +17,6 | 1,000 |
+| DL − (DL + TF-IDF) | +5,8 | +5,0 – +6,6 | 1,000 |
+
+*Nhãn v2* (`pub_v2_n12000_c5`, 5 seed; test 244 TP):
+
+| Phương pháp | Giảm FP % (TB 5 seed) | KTC 95% | P(mọi seed 0 TP sót) |
+|---|---|---|---|
+| DL | 70,5 | 68,7 – 72,2 | 1,000 |
+| TF-IDF (B2) | 91,4 | 90,0 – 92,7 | 1,000 |
+| DL + TF-IDF | 96,7 | 96,1 – 97,3 | 1,000 |
+
+| So sánh cặp | Hiệu (điểm %) | KTC 95% | P(hiệu > 0) |
+|---|---|---|---|
+| DL − TF-IDF | −20,9 | −22,9 – −19,0 | 0,000 |
+| (DL + TF-IDF) − TF-IDF | **+5,4** | +4,2 – +6,6 | 1,000 |
+| DL − (DL + TF-IDF) | −26,2 | −28,0 – −24,6 | 0,000 |
+
+Theo từng run (nhãn v4), KTC 95% của giảm FP của DL rộng khoảng ±0,5–1 điểm, ví dụ seed 2026: 98,6% (98,0–99,1); seed 3: 95,0% (93,9–95,9). Hiệu DL − TF-IDF dương ở cả 5 seed, KTC thấp nhất là seed 3 (+17,3 đến +21,4). Bảng đầy đủ theo run ở `runs/h2_ktc/KTC.md`.
+
+**Nhận xét:**
+- Có thể viết: *trên test nhãn v4, DL lọc nhiều hơn TF-IDF 21,9 điểm phần trăm FP (KTC 95%: 20,0–23,8)*; *trên nhãn v2, DL + TF-IDF hơn TF-IDF 5,4 điểm (4,2–6,6)*. Cả hai khác biệt đều có KTC không chứa 0.
+- Với ngưỡng cố định, "0 TP sót" ở test gốc kéo theo 0 sót trong mọi mẫu bootstrap (P = 1). Riêng DL + TF-IDF nhãn v4 có seed 1 sót 1 TP, nên chỉ 38,7% mẫu bootstrap có cả 5 seed đều 0 sót. Bootstrap theo mẫu test **không** nói được xác suất sót TP trên dữ liệu mới, vì ngưỡng do vài TP điểm thấp nhất trên val quyết định (xem H1 cho kiểm tra trên cách chia khác).
+- Độ bất định theo seed (ĐLC ±1,5 đến ±12,4 điểm) lớn hơn độ bất định theo mẫu test (KTC rộng khoảng ±1–2 điểm). Vì vậy kết luận vẫn cần dựa trên nhiều seed.
 
 ### 10.2 Bài học
 
