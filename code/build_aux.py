@@ -112,15 +112,49 @@ def egemma(rng):
     return out
 
 
+def creddata(rng, val_frac=0.1):
+    """(H11) Samsung CredData (Apache-2.0, nhãn người theo dòng). Đọc creddata_dong.jsonl do code/creddata_doc.py tạo
+    (giá trị đã làm mờ cho cả T và F). Chia train/val THEO REPO NGUỒN (băm mã repo): mọi dòng của một repo nằm cùng một
+    split. Đánh dấu ⟦ ⟧ quanh giá trị chỉ khi cả hai nhãn đều có vị trí giá trị với tỉ lệ gần nhau (tránh lộ nhãn)."""
+    p = RAW / "creddata" / "creddata_dong.jsonl"
+    if not p.exists():
+        sys.exit(f"[!] chưa có {p}; chạy code/creddata_doc.py trước")
+    rows = [json.loads(x) for x in open(p, encoding="utf-8") if x.strip()]
+    ty_le = {y: sum(1 for r in rows if r["nhan"] == y and r.get("vi_tri")) / max(1, sum(1 for r in rows if r["nhan"] == y))
+             for y in (0, 1)}
+    danh_dau = abs(ty_le[0] - ty_le[1]) < 0.1
+    print(f"[i] CredData: {len(rows)} dòng; tỉ lệ có vị trí giá trị F={ty_le[0]:.2f}, T={ty_le[1]:.2f} -> "
+          f"{'đánh dấu' if danh_dau else 'KHÔNG đánh dấu'} ⟦ ⟧")
+    out = {"train": [], "val": []}
+    for i, r in enumerate(rows):
+        t = r["text"]
+        if danh_dau and r.get("vi_tri"):
+            s, e = r["vi_tri"]
+            t = t[:s] + "⟦" + t[s:e] + "⟧" + t[e:]
+        sp = "val" if (int(_md5(r["repo"]), 16) % 1000) / 1000 < val_frac else "train"
+        out[sp].append(rec(i, "creddata", t, r["nhan"], f"creddata:{r['repo']}"))
+    return out
+
+
+def _md5(s):
+    import hashlib
+    return hashlib.md5(s.encode("utf-8")).hexdigest()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prowl", type=int, default=20000)
     ap.add_argument("--issue", type=int, default=20000)
     ap.add_argument("--out", default=str(ROOT / "data" / "processed" / "aux_gd1"))
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--creddata", action="store_true",
+                    help="(H11) thêm Samsung CredData (data/raw/creddata/creddata_dong.jsonl), chia train/val theo repo nguồn. "
+                         "Các nguồn khác lấy mẫu y hệt khi không bật cờ (CredData đọc sau cùng)")
     a = ap.parse_args()
     rng = random.Random(a.seed)
     parts = {"issue": issue_reports(a.issue, rng), "prowl": prowl(a.prowl, rng), "egemma": egemma(rng)}
+    if a.creddata:
+        parts["creddata"] = creddata(rng)
     out = {"train": [], "val": [], "test": []}
     stats = {}
     for name, d in parts.items():

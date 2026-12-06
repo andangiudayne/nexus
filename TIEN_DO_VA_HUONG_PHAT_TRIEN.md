@@ -74,6 +74,7 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 | 19 | `cfg_ensp_lab` | GitHub [dashen491/ensp-lab](https://github.com/dashen491/ensp-lab) | 18 file `.cfg` lab Huawei eNSP | < 0,1 MB | MIT | Nội dung TP (B2) |
 | 20 | `cfg_containerlab` | GitHub [srl-labs/containerlab](https://github.com/srl-labs/containerlab) (`lab-examples`) | ~35 file cấu hình lab (Nokia SR Linux/SR OS, FRR, Arista, XRd…) | < 0,1 MB | BSD-3-Clause | Nội dung TP (B2) |
 | 21 | `swe_agent_trajectories` | HF [nebius/SWE-agent-trajectories](https://huggingface.co/datasets/nebius/SWE-agent-trajectories) | 80.036 trajectory agent sửa lỗi GitHub; tải 2/12 file (13.394 trajectory, trung vị ~41 KB/trajectory) | 184 MB | CC BY 4.0 | "Vỏ" payload dài (B3, cờ `--vo-dai`); tải bằng `--chi mo_rong` |
+| 22 | `creddata` | GitHub [Samsung/CredData](https://github.com/Samsung/CredData) (repo chỉ có nhãn + script; mã nguồn tải lại từ 337 repo GitHub công khai theo `snapshot.json`) | **54.795 dòng có nhãn người** đọc được (T 14.255, F 40.540; bỏ 3.903 dòng nhãn X) từ 325/337 repo; 12 repo không còn commit trên GitHub. Đọc bằng `code/creddata_doc.py` (giá trị bí mật được làm mờ cho cả T và F) | 165 MB repo + mã nguồn tải về; `creddata_dong.jsonl` 23 MB | Apache-2.0 (repo CredData); mỗi file theo license của repo gốc | Giai đoạn 1 (H11, cờ `build_aux.py --creddata`) |
 
 **Tổng dữ liệu:** khoảng **340 MB**. Cộng thêm **6 model** (khoảng 1,6 GB, chỉ `.safetensors`):
 
@@ -91,7 +92,6 @@ Toàn bộ được tải bằng một lệnh, `python -I -X utf8 scripts/tai_ve
 | Nguồn | Quy mô | Vì sao chưa tải |
 |---|---|---|
 | SecretBench ([GitHub setu1421/SecretBench](https://github.com/setu1421/SecretBench)) | 97.479 ứng viên regex, 15.084 TP, nhãn tay | Dữ liệu nằm trên Google BigQuery, cần tài khoản Google Cloud |
-| Samsung CredData ([GitHub Samsung/CredData](https://github.com/Samsung/CredData)) | 73.842 dòng có nhãn | Phải chạy script tải ~300 repo (nhiều giờ) |
 | misc-merged-claude-code-traces-v1 (HF `nlile/...`) | 32.133 request | License chưa ghi rõ (kiểm tra lại ngày 03/12/2026: thẻ dataset vẫn không có trường license), 1,2 GB → **bỏ qua (B5)** |
 | Microsoft GUIDE (Kaggle) | ~1 triệu incident SOC có nhãn TP/BP/FP | Dạng bảng, không có văn bản; chỉ để trích dẫn |
 
@@ -432,6 +432,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **H10 (baseline LLM zero-shot, B4; RQ2 một phần):** thêm `code/baseline_llm.py`, Qwen2.5-7B-Instruct (Apache-2.0) 4-bit. Ở recall 100% trên val: sót 1 TP test, giảm FP 9,8%, PR-AUC 0,488; chậm hơn HybridMIL nhiều lần. κ giữa LLM và nhãn quy tắc v4 là 0,156. Xem 20 ca bất đồng: quy tắc đúng 14; 6 ca đáng ngờ đều là file test batfish có IP nội bộ mà v4 vẫn coi là TP. Ghi lại sự cố: lần chạy thử đầu tiên `transformers` tự tải một hub kernel; đã xoá và tắt.
 - **H3 (hãng chưa thấy thứ hai, thêm seed Juniper):** Juniper đủ 5 seed: DL giảm FP 78,9 ± 32,3% (22,1–98,4%), sót 1 TP Juniper ở seed 3; TF-IDF 0 sót, 97,6%. Hãng thứ hai là Huawei (329 TP trong test, 323 do bộ sinh): DL không sót TP Huawei nào, giảm FP 97,5 ± 2,1%, nhưng sót 3 và 1 TP batfish của hãng khác ở seed 1 và 2; TF-IDF 0 sót, 96,4%; DL + TF-IDF 0 sót, 97,5 ± 1,1%. Trên Huawei, DL không bất ổn như trên Juniper, nhưng thiết lập Huawei dễ hơn nhiều.
 - **H4 (payload dài và độ trễ):** benchmark `--vo-dai` (payload trung vị 4.298 ký tự, tối đa 404 KB), 3 seed: DL giảm FP 93,3 ± 2,9% nhưng sót 1 TP batfish ở cả 3 seed; TF-IDF 0 sót, 77,8%; DL + TF-IDF 0 sót, 86,4 ± 7,9%. Phát hiện benchmark chỉ lưu 12.000 ký tự đầu của payload; thêm cờ `--giu-toan-van` (0 incident khác ngoài trường `text`) để đo độ trễ trên toàn văn. Checkpoint chính thức N2, CPU 4 luồng: đầu-cuối 96,6 ms (benchmark chính) và 230,9 ms trung bình (payload dài), riêng payload > 100 KB là 618 ms (p95 955 ms).
+- **H11 (giai đoạn 1 với Samsung CredData):** đọc kỹ script tải (chỉ `git fetch` repo công khai), chạy trong `data/raw/creddata`; script gốc hỏng trên Windows (đường dẫn dài, tên file có `<>`), nên viết `code/creddata_doc.py` đọc file qua `git cat-file`. Thu được 54.795 dòng nhãn người (325/337 repo). Thêm cờ `build_aux.py --creddata` (chia theo repo). Giai đoạn 2, 3 seed: sót 1 TP ở seed 2, giảm FP 97,6 ± 1,4% so với N2 98,2 ± 0,6% → **đã thử, không giữ**.
 
 ---
 
@@ -1076,6 +1077,29 @@ TP bị DL sót đều là file test batfish (`pub-003143` ở seed 2026 và 1, 
 - Thời gian chạy model gần như không đổi theo độ dài payload (vì chỉ đọc ≤ 8 cửa sổ). Phần tăng thêm nằm ở quét regex và giải escape trên toàn văn: với payload > 100 KB, đầu-cuối khoảng 0,6 giây trung bình, 0,95 giây ở p95, trên 4 luồng CPU. Vẫn dùng được cho chế độ shadow, nhưng cần lưu ý nếu đặt trên đường đi đồng bộ của request.
 - Độ trễ đo khi GPU đang chạy song song 4 run huấn luyện (H11, H5), nên CPU không rảnh hoàn toàn. Số ở benchmark chính (96,6 ms đầu-cuối) gần với C8 (104,7 ms, checkpoint khác).
 - Đây là độ trễ đo trên payload dài **thật sự**, không chỉ 12.000 ký tự đầu; hạn chế "độ trễ đo trên checkpoint khác" và "chưa đo trên payload hàng trăm KB" đã được xử lý.
+
+**H11. Giai đoạn 1 với Samsung CredData** (`code/creddata_doc.py`, `build_aux.py --creddata`, `runs/gd1_ettin-encoder-32m_creddata`, `runs/h11_creddata_v4_s{2026,1,2}`)
+
+*Tải dữ liệu (người dùng đồng ý ngày 06/12/2026):* clone `Samsung/CredData` vào `data/raw/creddata`. License của repo là **Apache-2.0** (`HOAN_THIEN_12_12.md` ghi MIT là chưa đúng); mỗi file mã nguồn theo license của repo gốc. Đã đọc toàn bộ `download_data.py` và các file nó gọi (`meta_row.py`, `constants.py`, `obfuscate_creds.py`): script chỉ `git init` + `git fetch --depth 1 <commit>` các repo công khai trong `snapshot.json`, chép file có trong `meta/*.csv` và làm mờ giá trị bí mật; không chạy mã tải về, không nạp pickle. Chạy bằng Python của `.venv`, thư mục làm việc `data/raw/creddata` (cần thêm gói `pybase62`).
+
+*Sự cố:* trên Windows, script gốc không chạy hết: `git checkout` hỏng ở các repo có đường dẫn dài hơn 260 ký tự và có tên file chứa `<`, `>`; khi chạy lại, `rmtree` lỗi theo (`FileExistsError`). Phần tải (`git fetch`) vẫn đúng. Vì vậy viết `code/creddata_doc.py`: dùng lại thư mục `tmp/<repo_id>` của script gốc, fetch các repo còn thiếu theo đúng cách đó, rồi **đọc file bằng `git ls-tree` / `git cat-file`** (không checkout ra đĩa, không chạy gì trong repo), khớp FileID = sha256(đường dẫn)[:8] như script gốc. Lấy dòng có nhãn T/F (bỏ X) kèm 2 dòng ngữ cảnh mỗi bên, và **làm mờ giá trị** [ValueStart, ValueEnd) bằng ký tự ngẫu nhiên cùng loại cho **cả T và F** (để cách làm mờ không lộ nhãn). Kết quả: 325/337 repo (12 repo upstream không còn commit: "not our ref"), **54.795 dòng** (T 14.255, F 40.540; bỏ 3.903 dòng X).
+
+*Dữ liệu giai đoạn 1:* `build_aux.py --prowl 150000 --issue 100000 --creddata --out data/processed/aux_gd1_daydu_creddata`. Các nguồn cũ lấy mẫu **y hệt** `aux_gd1_daydu` (CredData đọc sau cùng; số mẫu từng nguồn và split khớp), thêm CredData chia train/val **theo repo nguồn** (băm mã repo, 10% val): train 52.706 (TP 13.946), val 2.089 (TP 309). Không đánh dấu ⟦ ⟧ quanh giá trị, vì tỉ lệ dòng có vị trí giá trị lệch nhiều giữa hai nhãn (F 28%, T 90%): đánh dấu sẽ lộ nhãn. Lưu ý: Prowl có một phần dữ liệu gốc CredData; `build_aux.py` đã dành phần đó cho val/test của Prowl, nên có thể có trùng giữa train CredData và val Prowl (chỉ ảnh hưởng việc chọn checkpoint giai đoạn 1).
+
+*Huấn luyện:* giai đoạn 1 giống mốc (2.000 bước, batch 16, 1 cửa sổ/mẫu), 8,1 phút. Giai đoạn 2: cấu hình chính thức trên `pub_v4_cs2_n12000`, `--init runs\gd1_ettin-encoder-32m_creddata\best` (nạp 80/80 tham số), 3 seed, `--ket-hop`. So với N2 cùng seed (giai đoạn 1 cũ).
+
+| Giai đoạn 1 | Seed | DL PR-AUC | DL TP sót | DL giảm FP % | DL + TF-IDF: sót / giảm FP % |
+|---|---|---|---|---|---|
+| Cũ (`gd1_…_daydu`, N2) | 2026 | 0,9984 | 0 | 98,6 | 0 / 88,5 |
+| | 1 | 0,9982 | 0 | 97,5 | 1 / 98,1 |
+| | 2 | 0,9982 | 0 | 98,4 | 0 / 92,4 |
+| | **TB** | 0,9983 | **0/0/0** | **98,2 ± 0,6** | 93,0 ± 4,8 |
+| Mới (+ CredData) | 2026 | 0,9980 | 0 | 96,0 | 0 / 80,8 |
+| | 1 | 0,9981 | 0 | 98,4 | 0 / 96,5 |
+| | 2 | 0,9970 | **1** (`pub-011532`) | 98,3 | 0 / 79,8 |
+| | **TB** | 0,9977 | 0/0/1 | 97,6 ± 1,4 | 85,7 ± 9,4 |
+
+**Kết luận: đã thử, không giữ.** Tiêu chí giữ (0 TP sót ở cả 3 seed **và** giảm FP trung bình tốt hơn N2) không đạt: giai đoạn 1 có CredData sót 1 TP ở seed 2 (`pub-011532`, file test batfish đã gặp ở N2/N3) và giảm FP trung bình thấp hơn (97,6% so với 98,2%). Cấu hình chính thức giữ nguyên. Giống Phần 4 (Prowl lớn), thêm dữ liệu giai đoạn 1 không giúp ở bài toán này: TP khó là đoạn cấu hình ranh giới, còn dữ liệu giai đoạn 1 là dòng mã nguồn.
 
 ### 10.2 Bài học
 
