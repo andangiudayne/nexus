@@ -441,6 +441,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 **Tuần 5, phần 2 (07–13/12/2026): Chốt kết quả trên tập test giữ kín (`CHOT_KET_QUA_13_12.md`).** Kết quả chi tiết ở mục 10.1, phần K.
 - **K0 (quy trình viết trước):** `docs/quy_trinh_chot.md`, commit và push lúc 10:44 ngày 07/12 trước mọi thí nghiệm: tập dev/giữ kín, 12 phương pháp ứng viên, luật chọn, định nghĩa nhãn v5, các số sẽ báo, cam kết chạy K4 một lần.
 - **K1 (3 tập giữ kín):** dựng `k1_v4_chia{4,5,6}` (test 2.033 / 1.559 / 2.062 incident). Chỉ ghi kích thước và số nhóm nguồn chung; không xem nhãn test. Không có rò rỉ nhóm nguồn train/val ↔ test.
+- **K2 (ensemble, lưới an toàn, lề ngưỡng; 4 tập dev nhãn v4):** thêm `code/ket_hop_nang_cao.py` (chấm lại val/test, khớp `ket_qua.json` ở 14/14 run). Ensemble 3 seed giảm dao động (cách chia cũ: 98,2 ± 0,3% so với 97,5 ± 1,5%) nhưng vẫn sót 8 TP trên 4 tập; HOAC(DL_ens, TF-IDF) sót 2, giảm FP 92,0%. Chỉ lề α = 0,1 cho 0 sót trên cả 4 tập, nhưng giảm FP chỉ 68,8% (chia1: 17,7%). Theo luật K0, phương pháp được chọn là **`DL_ens@le0.1`**; hình `docs/hinh/an_toan_nguong.png`.
 
 ---
 
@@ -1146,6 +1147,35 @@ Log dựng (có in số TP từng split) ghi vào `runs/k1_log/` và **không m�
 | chia6 | 7.746 | 2.192 | 2.062 | 83 | 10 / 15 / 14 / 10 | 0 |
 
 Cả 3 lần dựng chạy xong không lỗi (khoảng 3 phút mỗi lần, chạy song song). Số file cấu hình chung với test của các tập dev (6–17) đúng mức trùng ngẫu nhiên như H1. Không có rò rỉ nhóm nguồn giữa train/val và test. Bản nhãn v5 của chia4–6 sẽ dựng ở K3.
+
+**K2. Ensemble, lưới an toàn, lề ngưỡng (chỉ trên 4 tập dev, nhãn v4)** (`code/ket_hop_nang_cao.py` → `runs/k2_diem/` (điểm val/test), `runs/k2_bang_v4/BANG.md`, hình `docs/hinh/an_toan_nguong.png`)
+
+*Cách làm:* chấm lại điểm DL trên val và test cho 14 run có sẵn (N2 5 seed; H1 nhãn v4 3 seed × 3 cách chia), TF-IDF tính lại giống `evaluate.py`. Kiểm tra: ngưỡng, TP sót và FP còn lại của DL, TF-IDF và DL + TF-IDF tính lại **khớp `ket_qua.json` ở cả 14 run** (42/42 dòng kiểm tra). 12 phương pháp đúng như định nghĩa ở `docs/quy_trinh_chot.md` mục 3; ngưỡng luôn chọn trên val. Phương pháp một seed: TP sót theo seed 2026/1/2; "tổng TP sót" cộng trung bình 3 seed của mỗi tập.
+
+| Phương pháp | cũ: sót / giảm FP | chia1 | chia2 | chia3 | **Tổng TP sót** | Đơn vị có 0 sót | **Giảm FP TB** |
+|---|---|---|---|---|---|---|---|
+| TFIDF | 0 / 75,6 | 3 / 97,8 | 1 / 98,1 | 0 / 97,6 | 4 | 2/4 | 92,3 |
+| DL (1 seed) | 0/0/0 / 98,2 ± 0,6 | 1/0/1 / 94,4 ± 2,7 | 7/3/2 / 99,2 ± 0,2 | 3/3/2 / 99,0 ± 0,8 | 7,33 | 4/12 | 97,7 |
+| DL+TFIDF (1 seed) | 0/1/0 / 93,0 ± 4,8 | 2/3/2 / 97,7 | 8/8/4 / 99,3 | 2/3/0 / 98,6 ± 0,9 | 11,00 | 3/12 | 97,1 |
+| DL_ens (3 seed) | 1 / 98,7 | 1 / 97,1 | 4 / 99,1 | 2 / 99,3 | 8 | 0/4 | **98,6** |
+| DL_ens+TFIDF | 0 / 96,9 | 2 / 97,6 | 6 / 99,3 | 1 / 99,0 | 9 | 1/4 | 98,2 |
+| HOAC(DL_ens,TFIDF) | 0 / 75,6 | 1 / 96,9 | 1 / 98,1 | 0 / 97,4 | 2 | 2/4 | 92,0 |
+| DL_ens@le0.5 | 0 / 97,9 | 0 / 92,4 | 2 / 99,0 | 2 / 98,8 | 4 | 2/4 | 97,0 |
+| DL_ens@le0.2 | 0 / 91,9 | 0 / 53,9 | 1 / 98,1 | 2 / 98,1 | 3 | 2/4 | 85,5 |
+| **DL_ens@le0.1** (được chọn) | 0 / 63,2 | 0 / **17,7** | 0 / 97,4 | 0 / 97,0 | **0** | **4/4** | 68,8 |
+| HOAC(DL_ens@le0.5,TFIDF) | 0 / 75,6 | 0 / 92,3 | 1 / 98,1 | 0 / 97,4 | 1 | 3/4 | 90,8 |
+| HOAC(DL_ens@le0.2,TFIDF) | 0 / 72,8 | 0 / 53,9 | 1 / 97,8 | 0 / 97,2 | 1 | 3/4 | 80,4 |
+| HOAC(DL_ens@le0.1,TFIDF) | 0 / 51,7 | 0 / 17,7 | 0 / 97,4 | 0 / 96,7 | 0 | 4/4 | 65,9 |
+
+Test của các tập dev: cũ 211 TP / 1.736 FP; chia1 303 / 1.431; chia2 261 / 1.612; chia3 298 / 1.551.
+
+**Nhận xét:**
+- **Ensemble 3 seed giảm dao động nhưng không giảm TP sót.** Trên cách chia cũ (5 seed): DL một seed giảm FP 97,5 ± 1,5% (thấp nhất 95,0%); ensemble của mọi tổ hợp 3/5 seed: 98,2 ± 0,3% (thấp nhất 97,8%). Qua 4 tập dev, ĐLC giảm FP theo đơn vị 1,0 điểm (ensemble) so với 2,4 (một seed). Nhưng DL_ens vẫn sót 8 TP (0/4 tập có 0 sót), ngang DL một seed (7,33). Trên cách chia cũ, 3/10 tổ hợp ensemble sót 1 TP (`pub-004460`) dù cả 5 seed riêng lẻ đều 0 sót: trung bình điểm có thể đẩy một TP xuống dưới ngưỡng mới.
+- **Lưới an toàn HOAC(DL_ens, TFIDF)** giảm TP sót từ 8 (DL_ens) và 4 (TF-IDF) xuống 2, nhưng giảm FP bị kéo về mức TF-IDF ở cách chia cũ (75,6%). Hai TP còn sót là `pub-006767` (bảng kê thiết bị không luật nào khớp, H1) và `pub-010569` (chia2).
+- **Lề cho ngưỡng** giảm TP sót đều đặn (4 → 3 → 0 khi α = 0,5 → 0,2 → 0,1) nhưng giảm FP sụp mạnh và rất không đều: với α = 0,1 ngưỡng chỉ còn 0,002–0,02; chia1 chỉ còn 17,7% FP được lọc. Lý do: ở chia1 rất nhiều FP có điểm DL trong khoảng 0,004–0,04, nên chỉ cần hạ ngưỡng 10 lần là giữ gần hết.
+- **Không phương pháp nào vừa 0 sót vừa giảm FP cao trên cả 4 tập dev.** Đường biên rõ: muốn tổng TP sót = 0 thì giảm FP trung bình chỉ còn 66–69%; chấp nhận 1–2 TP sót trên 4 tập thì đạt 91–92% (HOAC); chấp nhận 7–8 thì 97–99% (DL, DL_ens).
+- **Luật chọn (K0, mục 4) chọn `DL_ens@le0.1`:** hai phương pháp đạt tổng TP sót nhỏ nhất (0) là `DL_ens@le0.1` (68,8%) và `HOAC(DL_ens@le0.1,TFIDF)` (65,9%); chọn phương pháp có giảm FP cao hơn. Đây là phương pháp thiên hẳn về an toàn: giảm FP trung bình thấp hơn TF-IDF đơn lẻ (92,3%) và dao động 17,7–97,4% giữa các cách chia.
+- **Cảnh báo về thiên lệch chọn:** α = 0,1 được chọn trong 3 giá trị trên chính 4 tập dev, và "0 sót" trên dev có một phần là do chọn. Tập giữ kín (K4) mới cho biết nó có giữ được 0 sót trên dữ liệu chưa thấy hay không.
 
 ### 10.2 Bài học
 
