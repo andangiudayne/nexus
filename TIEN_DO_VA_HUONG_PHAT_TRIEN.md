@@ -438,6 +438,10 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **H12 (gói tái lập):** thêm `code/tai_lap_bang_chinh.py` (in toàn bộ lệnh dựng benchmark, huấn luyện, đánh giá cho mọi bảng, kèm bảng seed → thư mục run; không chạy gì), `docs/moi_truong.md` (phần cứng, phiên bản Python/torch/transformers…), và 3 phụ lục cho báo cáo cuối kỳ (siêu tham số, lệnh tái lập, prompt LLM; nằm trong commit H7).
 - **H7 (cập nhật báo cáo cuối kỳ):** sửa `BAO_CAO_CUOI_KY.md` cho khớp mọi số mới: thêm tóm tắt; Bảng 1–2 thêm B3 CredSweeper, B4 LLM và khoảng tin cậy bootstrap; mục 4.1 mới (Bảng 1b, kết quả chính không giữ được trên cách chia mới); 5.3 mmBERT-base 3 seed; 5.4 thêm Juniper seed 3, 4 và Huawei; 5.5 CredData; 5.6 độ trễ và payload dài; viết lại RQ1–RQ4, hạn chế và hướng phát triển; chèn 6 hình; thêm 3 phụ lục (siêu tham số, lệnh tái lập, prompt LLM). Đo lại thời gian LLM khi GPU rảnh (200 incident test): 351 ms trung bình mỗi incident trên GPU.
 
+**Tuần 5, phần 2 (07–13/12/2026): Chốt kết quả trên tập test giữ kín (`CHOT_KET_QUA_13_12.md`).** Kết quả chi tiết ở mục 10.1, phần K.
+- **K0 (quy trình viết trước):** `docs/quy_trinh_chot.md`, commit và push lúc 10:44 ngày 07/12 trước mọi thí nghiệm: tập dev/giữ kín, 12 phương pháp ứng viên, luật chọn, định nghĩa nhãn v5, các số sẽ báo, cam kết chạy K4 một lần.
+- **K1 (3 tập giữ kín):** dựng `k1_v4_chia{4,5,6}` (test 2.033 / 1.559 / 2.062 incident). Chỉ ghi kích thước và số nhóm nguồn chung; không xem nhãn test. Không có rò rỉ nhóm nguồn train/val ↔ test.
+
 ---
 
 ## 10. Kết quả hiện có và bài học
@@ -1124,6 +1128,24 @@ TP bị DL sót đều là file test batfish (`pub-003143` ở seed 2026 và 1, 
 - Kết hợp DL + TF-IDF với mmBERT ổn định hơn với ettin (0 sót ở cả 3 seed, 95,0 ± 1,6% so với 93,0 ± 4,8% và 1 sót ở seed 1), nhưng vẫn thấp hơn DL ettin một mình (98,2%).
 - Chỉ đo trên cách chia gốc; chưa chạy mmBERT trên 3 cách chia mới của H1.
 - Thời gian: seed 2 chạy một mình mất 42,9 phút cả huấn luyện lẫn đánh giá (1,37 giây/bước). Seed 1 mất 223 phút vì 36 phút đầu chạy cùng seed 2. Hai run mmBERT-base chạy cùng lúc làm GPU 16 GB gần đầy bộ nhớ và gần như đứng yên, nên run seed 2 đầu tiên bị dừng sau 21 phút và chạy lại sau seed 1 (ghi trong `runs/log_h5_mmbert_v4_s2.txt`).
+
+#### K. Chốt kết quả trên tập test giữ kín (tuần 5, `CHOT_KET_QUA_13_12.md`)
+
+**K0. Quy trình viết trước** (`docs/quy_trinh_chot.md`, commit `19bc65a`, 07/12/2026 10:44, push trước mọi thí nghiệm của đợt K)
+
+Ghi trước: tập dev (cách chia cũ, chia1–3) và tập giữ kín (chia4–6); 12 phương pháp ứng viên; luật chọn (tổng TP sót nhỏ nhất trên 4 tập dev, rồi giảm FP trung bình cao nhất); định nghĩa nhãn v5; đúng các số sẽ báo ở K4; cam kết K4 chạy một lần.
+
+**K1. Dựng 3 tập giữ kín** (`--n 12000 --cua-so-v2 --nhan-v4 --muoi-chia chia{4,5,6}` → `data/processed/k1_v4_chia{4,5,6}`; kiểm tra bằng `code/k1_kiem_tra_giu_kin.py`, chỉ đọc kích thước và trường `group`)
+
+Log dựng (có in số TP từng split) ghi vào `runs/k1_log/` và **không mở**. Không xem `stats.json`, `v4_doi_nhan.jsonl`, `examples/` của các tập này.
+
+| Tập giữ kín | train | val | test | file cfg trong test | chung với test cũ / chia1 / chia2 / chia3 | cfg ở cả train/val và test |
+|---|---|---|---|---|---|---|
+| chia4 | 8.395 | 1.572 | 2.033 | 78 | 7 / 11 / 11 / 6 | 0 |
+| chia5 | 8.448 | 1.993 | 1.559 | 96 | 12 / 17 / 12 / 16 | 0 |
+| chia6 | 7.746 | 2.192 | 2.062 | 83 | 10 / 15 / 14 / 10 | 0 |
+
+Cả 3 lần dựng chạy xong không lỗi (khoảng 3 phút mỗi lần, chạy song song). Số file cấu hình chung với test của các tập dev (6–17) đúng mức trùng ngẫu nhiên như H1. Không có rò rỉ nhóm nguồn giữa train/val và test. Bản nhãn v5 của chia4–6 sẽ dựng ở K3.
 
 ### 10.2 Bài học
 
