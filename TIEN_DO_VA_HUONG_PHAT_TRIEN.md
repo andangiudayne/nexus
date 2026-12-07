@@ -443,6 +443,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **K1 (3 tập giữ kín):** dựng `k1_v4_chia{4,5,6}` (test 2.033 / 1.559 / 2.062 incident). Chỉ ghi kích thước và số nhóm nguồn chung; không xem nhãn test. Không có rò rỉ nhóm nguồn train/val ↔ test.
 - **K2 (ensemble, lưới an toàn, lề ngưỡng; 4 tập dev nhãn v4):** thêm `code/ket_hop_nang_cao.py` (chấm lại val/test, khớp `ket_qua.json` ở 14/14 run). Ensemble 3 seed giảm dao động (cách chia cũ: 98,2 ± 0,3% so với 97,5 ± 1,5%) nhưng vẫn sót 8 TP trên 4 tập; HOAC(DL_ens, TF-IDF) sót 2, giảm FP 92,0%. Chỉ lề α = 0,1 cho 0 sót trên cả 4 tập, nhưng giảm FP chỉ 68,8% (chia1: 17,7%). Theo luật K0, phương pháp được chọn là **`DL_ens@le0.1`**; hình `docs/hinh/an_toan_nguong.png`.
 - **K3 (nhãn v5 theo nguồn):** thêm cờ `--nhan-v5` (v4 + file kiểm thử batfish không có bí mật là FP). Bản v4 dựng lại giống hệt từng byte; v5 chỉ đổi 44–50 TP → FP mỗi benchmark, 20/20 mẫu xem bằng mắt đúng định nghĩa. 12 run trên 4 tập dev: mọi phương pháp giảm FP 97–99,6%, nhưng vẫn không phương pháp nào 0 sót trên cả 4 tập (nhỏ nhất 2 TP, `DL_ens@le0.1`, 97,3%). Luật K0 chọn **`DL_ens@le0.1`** cho v5. Dựng thêm `k1_v5_chia{4,5,6}` (cùng incident với bản v4, chỉ kiểm tra nội dung, không xem nhãn test).
+- **K4 (tập giữ kín, chạy một lần):** 18 run (9 v4, 9 v5) xong không lỗi, không chạy lại; điểm khớp 54/54. Phương pháp đăng ký trước `DL_ens@le0.1` **0 TP sót ở cả 3 cách chia nhưng giảm FP chỉ 32,9%** (0,0 / 97,8 / 0,9%) so với TF-IDF 94,5% (hiệu gộp −61,6 điểm, KTC 95% [−62,3; −61,0]); v5: 72,1% so với 95,8%. Kết quả xấu, báo đúng như đo. Nguyên nhân: lề nhân trên thang xác suất phụ thuộc một TP val điểm thấp. Thêm cờ `--da-dang-ky` vào `ket_hop_nang_cao.py tinh` để bảng đánh dấu phương pháp đăng ký trước và ghi bảng K4 (`BANG_K4.md`); số liệu không đổi.
 
 ---
 
@@ -1215,6 +1216,58 @@ Mọi đoạn bị đổi đều thuộc `cfg_cong_khai:batfish_configs`. **Xem 
 - Với v5, mọi phương pháp giảm FP cao và ổn định hơn (TF-IDF 98,1 ± 0,2%; DL_ens 99,6%). Lề α = 0,1 không còn làm sụp giảm FP như ở v4 (97,3% so với 68,8%): TP val điểm thấp nhất không còn là file test batfish nên ngưỡng gốc cao hơn, nhân 0,1 vẫn đủ lọc FP.
 - **Nhưng v5 không làm hết TP sót.** Không phương pháp nào có tổng 0 trên 4 tập dev (nhỏ nhất là 2). Các TP còn sót: `pub-006767` (bảng kê thiết bị không luật nào khớp, đã biết từ H1, chỉ lề α = 0,1 giữ được), và vài file test batfish vẫn là TP vì đoạn có giá trị trông như bí mật (ví dụ `pub-011532`, `pub-008362`), cùng 3 TP khác mà DL một seed sót ở chia1. Nhóm ranh giới vẫn còn, chỉ nhỏ hơn.
 - **Luật chọn (K0) cho v5 cũng chọn `DL_ens@le0.1`** (tổng 2 TP sót, giảm FP 97,3%; `HOAC(DL_ens@le0.1,TFIDF)` cũng 2 sót nhưng 96,9%).
+
+**K4. Kết quả trên tập test giữ kín** (chạy một lần, 07/12/2026 11:50–13:08; `runs/k4_<nhãn>_chia<k>_s{2026,1,2}`, bảng `runs/k4_bang_v4/BANG_K4.md`, `runs/k4_bang_v5/BANG_K4.md`, chi tiết và bootstrap `runs/k4_bang_<nhãn>/BANG.md`, KTC theo run `runs/k4_bang_<nhãn>/khoang_tin_cay/KTC.md`)
+
+*Thực hiện:* 18 run (9 v4, 9 v5), cấu hình chính thức mục 2 của `docs/quy_trinh_chot.md`, 4 run song song, 18/18 xong không lỗi, **không chạy lại run nào**. Điểm val/test chấm lại khớp `ket_qua.json` 54/54. Phương pháp đăng ký trước (cả v4 và v5): **`DL_ens@le0.1`**.
+
+*Bảng K4, nhãn v4 (kết quả chính).* Ô: TP sót / giảm FP %. DL và DL+TFIDF: TP sót theo seed 2026/1/2, giảm FP TB ± ĐLC qua 3 seed. Dòng gộp: tổng TP sót (TB qua seed với phương pháp một seed), số đơn vị có 0 sót, giảm FP TB ± ĐLC (9 run hoặc n = 3 cách chia).
+
+| Cách chia | test TP / FP | TFIDF | DL | DL+TFIDF | DL_ens | DL_ens+TFIDF | HOAC(DL_ens,TFIDF) |
+|---|---|---|---|---|---|---|---|
+| chia4 | 271 / 1.762 | 2 / 98,2 | 0/1/1 / 90,7 ± 5,5 | 0/0/0 / 98,1 ± 0,2 | 1 / 94,6 | 0 / 98,2 | 0 / 94,6 |
+| chia5 | 314 / 1.245 | 0 / 88,8 | 5/7/4 / 99,6 ± 0,3 | 4/4/3 / 98,9 ± 0,5 | 5 / 99,5 | 3 / 98,9 | 0 / 88,8 |
+| chia6 | 330 / 1.732 | 0 / 96,6 | 0/0/1 / 94,9 ± 2,4 | 0/0/0 / 97,1 ± 0,4 | 1 / 96,8 | 0 / 97,2 | 0 / 95,9 |
+| **gộp** | 915 / 4.739 | 2 (2/3) / 94,5 ± 5,1 | 6,33 (3/9) / 95,1 ± 4,9 | 3,67 (6/9) / 98,0 ± 0,9 | 7 (0/3) / 97,0 ± 2,5 | 3 (2/3) / 98,1 ± 0,9 | 0 (3/3) / 93,1 ± 3,8 |
+
+| Cách chia | DL_ens@le0.5 | DL_ens@le0.2 | **DL_ens@le0.1** (đăng ký trước) | HOAC(@le0.5,TFIDF) | HOAC(@le0.2,TFIDF) | HOAC(@le0.1,TFIDF) |
+|---|---|---|---|---|---|---|
+| chia4 | 0 / 64,4 | 0 / 4,1 | **0 / 0,0** | 0 / 64,4 | 0 / 4,1 | 0 / 0,0 |
+| chia5 | 2 / 99,2 | 1 / 98,4 | **0 / 97,8** | 0 / 88,8 | 0 / 88,8 | 0 / 88,7 |
+| chia6 | 0 / 89,2 | 0 / 23,8 | **0 / 0,9** | 0 / 88,6 | 0 / 23,8 | 0 / 0,9 |
+| **gộp** | 2 (2/3) / 84,3 ± 17,9 | 1 (2/3) / 42,1 ± 49,7 | **0 (3/3) / 32,9 ± 56,2** | 0 (3/3) / 80,6 ± 14,0 | 0 (3/3) / 38,9 ± 44,3 | 0 (3/3) / 29,9 ± 50,9 |
+
+*Bootstrap (2.000 lần, seed 12345, ngưỡng cố định theo val), `DL_ens@le0.1` − TF-IDF, hiệu giảm FP (điểm %):* chia4 −98,2 [−98,8; −97,6]; chia5 +9,0 [+7,4; +10,7]; chia6 −95,7 [−96,6; −94,7]; **gộp −61,6 [−62,3; −61,0]**, P(hiệu gộp > 0) = 0,000. P(0 TP sót) của `DL_ens@le0.1` = 1,000 ở cả 3 cách chia.
+
+*KTC theo run (`khoang_tin_cay.py`), DL một seed − TF-IDF:* chia4 −7,6 [−8,5; −6,7]; chia5 +10,8 [+9,2; +12,5]; chia6 −1,7 [−2,3; −1,0]. (DL+TFIDF) − TF-IDF: −0,1 [−0,3; +0,1]; +10,2 [+8,5; +11,8]; +0,5 [+0,2; +0,8].
+
+*Bảng K4, nhãn v5 (song song, định nghĩa hẹp hơn):*
+
+| Cách chia | test TP / FP | TFIDF | DL | DL+TFIDF | DL_ens | DL_ens+TFIDF | HOAC(DL_ens,TFIDF) |
+|---|---|---|---|---|---|---|---|
+| chia4 | 265 / 1.768 | 5 / 98,0 | 0/0/1 / 97,8 ± 1,2 | 0/3/3 / 97,9 ± 0,1 | 1 / 97,2 | 1 / 97,9 | 1 / 96,9 |
+| chia5 | 308 / 1.251 | 0 / 91,2 | 2/3/1 / 99,5 ± 0,1 | 0/4/0 / 98,2 ± 1,8 | 2 / 99,5 | 2 / 99,4 | 0 / 91,2 |
+| chia6 | 324 / 1.738 | 3 / 98,0 | 1/2/1 / 97,6 ± 1,0 | 1/2/1 / 98,3 ± 0,2 | 1 / 98,8 | 1 / 98,3 | 1 / 97,9 |
+| **gộp** | 897 / 4.757 | 8 (1/3) / 95,8 ± 3,9 | 3,67 (2/9) / 98,3 ± 1,2 | 4,67 (3/9) / 98,1 ± 0,9 | 4 (0/3) / 98,5 ± 1,2 | 4 (0/3) / 98,5 ± 0,8 | 2 (1/3) / 95,3 ± 3,6 |
+
+| Cách chia | DL_ens@le0.5 | DL_ens@le0.2 | **DL_ens@le0.1** (đăng ký trước) | HOAC(@le0.5,TFIDF) | HOAC(@le0.2,TFIDF) | HOAC(@le0.1,TFIDF) |
+|---|---|---|---|---|---|---|
+| chia4 | 0 / 93,1 | 0 / 76,5 | **0 / 45,4** | 0 / 93,0 | 0 / 76,5 | 0 / 45,4 |
+| chia5 | 0 / 99,0 | 0 / 97,2 | **0 / 88,6** | 0 / 91,2 | 0 / 91,0 | 0 / 84,6 |
+| chia6 | 1 / 98,0 | 1 / 95,6 | **0 / 82,2** | 1 / 97,5 | 1 / 95,3 | 0 / 82,2 |
+| **gộp** | 1 (2/3) / 96,7 ± 3,2 | 1 (2/3) / 89,8 ± 11,5 | **0 (3/3) / 72,1 ± 23,4** | 1 (2/3) / 93,9 ± 3,3 | 1 (2/3) / 87,6 ± 9,9 | 0 (3/3) / 70,7 ± 22,0 |
+
+Bootstrap v5, `DL_ens@le0.1` − TF-IDF: chia4 −52,7 [−55,0; −50,4]; chia5 −2,6 [−4,4; −0,7]; chia6 −15,8 [−17,7; −14,0]; **gộp −23,7 [−24,8; −22,6]**, P(hiệu gộp > 0) = 0,000; P(0 sót) = 1,000 ở cả 3 cách chia.
+
+**Kết luận K4 (trả lời câu hỏi ở mục 6 của quy trình):** Trên tập giữ kín nhãn v4, phương pháp đăng ký trước `DL_ens@le0.1` **có 0 TP sót ở cả 3 cách chia, nhưng gần như không giảm FP** (0,0% / 97,8% / 0,9%, trung bình 32,9%), **kém TF-IDF rõ rệt** (94,5%; hiệu gộp −61,6 điểm, KTC 95% [−62,3; −61,0]). Với nhãn v5 cũng vậy: 0 sót, giảm FP 72,1% so với TF-IDF 95,8% (hiệu −23,7 điểm). Giả thuyết "ensemble + lề ngưỡng cho vừa 0 sót vừa lọc FP tốt hơn TF-IDF" **không được xác nhận**.
+
+**Nhận xét (đọc sau khi đã có kết quả; không dùng để đổi phương pháp):**
+- *Vì sao lề α = 0,1 sụp:* điểm FP của ensemble nằm rất thấp nhưng không bằng 0 (trung vị test 0,008 ở chia4, 0,005 ở chia6), trong khi TP val điểm thấp nhất chỉ 0,019–0,020. Ngưỡng 0,1 × 0,019 = 0,0019 rơi xuống dưới gần như mọi FP. Ở chia5 TP val thấp nhất là 0,119 nên ngưỡng 0,012 vẫn cao hơn khoảng 98% FP (giảm FP 97,8%). Lề nhân trên thang xác suất phụ thuộc hoàn toàn vào một TP val duy nhất, nên rất không ổn định; dấu hiệu này đã thấy ở dev (chia1: 17,7%) nhưng luật chọn K0 chỉ ưu tiên số TP sót.
+- *Không phương pháp nào vừa 0 sót vừa hơn TF-IDF trên cả 3 cách chia v4.* Có 0 sót ở cả 3: `HOAC(DL_ens,TFIDF)` 93,1%, `HOAC(DL_ens@le0.5,TFIDF)` 80,6% và các phương pháp lề α = 0,1–0,2. Nếu áp luật mục 4 lên chính tập giữ kín thì sẽ ra `HOAC(DL_ens,TFIDF)`, nhưng đó là chọn sau khi xem kết quả; trên dev phương pháp này sót 2 TP nên không được chọn. Ghi lại để tham khảo, không thay kết quả chính.
+- *DL một seed trên tập giữ kín:* giảm FP 95,1% (TF-IDF 94,5%) nhưng sót 19 lượt TP trên 9 run, chỉ 3/9 run 0 sót; hơn TF-IDF ở chia5 (+10,8 điểm) nhưng kém ở chia4 (−7,6) và chia6 (−1,7). `DL+TFIDF` ổn định nhất về giảm FP (98,0 ± 0,9%) và 6/9 run 0 sót, nhưng mọi lượt sót dồn ở chia5.
+- *TF-IDF cũng không an toàn tuyệt đối:* sót 2 TP ở chia4 (v4), 8 TP trên 3 cách chia (v5).
+- *TP bị sót trên tập giữ kín v4 đều là file kiểm thử batfish* (12/12 id bị sót bởi DL/DL_ens/DL_ens@le0.5–0.2/TF-IDF có nguồn `batfish_configs/projects/batfish/src/test/resources/…`), đúng nhóm ranh giới đã thấy ở H1 và K3. Với v5, các phương pháp DL sót ít hơn (DL_ens 4, DL 3,67 so với 7 và 6,33 ở v4) nhưng vẫn không về 0.
+- *Kết luận thực tế:* với dữ liệu công khai hiện có, cái giá để đảm bảo 0 TP sót trên dữ liệu chưa thấy là mất phần lớn lợi ích lọc FP; nếu chấp nhận rủi ro nhỏ, `DL+TFIDF` hoặc `DL_ens+TFIDF` lọc ~98% FP với 3–3,67 TP sót trên 915 TP test (≈0,3–0,4%), nhưng các TP sót dồn vào một cách chia (chia5).
 
 ### 10.2 Bài học
 

@@ -121,3 +121,10 @@ Kết quả chính của K4 là nhãn v4 (định nghĩa đã dùng suốt đề
 ## 8. Nhật ký thực hiện
 
 (Ghi sự cố, chạy lại do lỗi kỹ thuật, và link commit.)
+
+- 07/12/2026 10:44: commit K0 `19bc65a` (file này), push trước mọi thí nghiệm.
+- K1 `441b59f`; K2 `2c7d662`, ghi phương pháp v4 `9deb3a2`; K3 `1fe538d`, ghi phương pháp v5 `bf1662f` (cả hai trước khi huấn luyện run nào trên tập giữ kín).
+- K3: 12 việc đầu tiên trong hàng đợi lỗi ngay khi khởi động (đường dẫn python trong file việc bị sai, rc=2 và WinError 2, 0 phút, chưa huấn luyện gì); sửa đường dẫn rồi chạy lại đúng cấu hình. Đây là tập dev, không liên quan tập giữ kín.
+- K4: 18 run (`k4_v4_chia{4,5,6}_s{2026,1,2}`, `k4_v5_…`) chạy 07/12 11:50–13:08, 4 run song song, **18/18 rc = 0, không chạy lại run nào**. Chấm điểm (`ket_hop_nang_cao.py cham --giu-kin-k4`) một lần, khớp `ket_qua.json` 54/54.
+- K4, tổng hợp: chạy `tinh` lần 1 với `--boot-pp DL_ens@le0.1`. Bảng lần 1 đánh dấu "chọn" theo luật áp trên chính tập giữ kín (`HOAC(DL_ens,TFIDF)` ở v4), không phải phương pháp đăng ký trước. Thêm cờ `--da-dang-ky DL_ens@le0.1` chỉ để sửa cách đánh dấu và ghi `BANG_K4.md`; chạy lại `tinh` trên cùng điểm, `bang`, `tong`, `bootstrap` giống hệt lần 1. Không đổi cấu hình, phương pháp, ngưỡng hay nhãn.
+- Kết quả K4: `DL_ens@le0.1` 0 TP sót ở 3/3 cách chia nhưng giảm FP 32,9% (v4) và 72,1% (v5), kém TF-IDF (94,5% / 95,8%). Chi tiết: `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` mục 10.1, phần K4; commit "K4: kết quả trên tập giữ kín".

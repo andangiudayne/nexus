@@ -264,6 +264,12 @@ def tinh(a):
         tong[p]["giam_FP_DLC_don_vi"] = float(np.std(allv, ddof=1)) if len(allv) > 1 else 0.0
     duoc_chon, ung = chon(tong)
     kq = {"bang": bang, "tong": tong, "duoc_chon": duoc_chon, "ung_vien_it_sot_nhat": ung}
+    # (K4) phương pháp đã đăng ký trước ở quy_trinh_chot.md mục 7; luật áp trên chính tập này chỉ là hậu kiểm
+    danh_dau = a.da_dang_ky or duoc_chon
+    if a.da_dang_ky:
+        assert a.da_dang_ky in THU_TU, a.da_dang_ky
+        kq["da_dang_ky"] = a.da_dang_ky
+        kq["luat_ap_tren_tap_nay_hau_kiem"] = kq.pop("duoc_chon")
     if a.boot_pp:
         kq["bootstrap"] = {"phuong_phap": a.boot_pp, "n_boot": a.n_boot, "seed": a.seed,
                            **bootstrap(nhom_data, a.boot_pp, a.n_boot, a.seed)}
@@ -292,10 +298,17 @@ def tinh(a):
             gd = f"{m['giam_FP_TB']:.1f}" + (f" ± {m['giam_FP_DLC']:.1f}" if len(m["giam_FP"]) > 1 else "")
             o.append(f"{'/'.join(map(str, m['TP_sot']))} / {gd}")
         tg = tong[p]
-        ten_p = f"**{p}** ⟵ chọn" if p == duoc_chon else p
+        nhan_chon = "⟵ đăng ký trước (K0)" if a.da_dang_ky else "⟵ chọn"
+        ten_p = f"**{p}** {nhan_chon}" if p == danh_dau else p
         L.append(f"| {ten_p} | " + " | ".join(o) + f" | {tg['tong_TP_sot']:.2f} | {tg['tong_TP_sot_luot']} / "
                  f"{tg['so_don_vi_0_sot']}/{tg['so_don_vi']} | {tg['giam_FP_TB']:.1f} | {tg['giam_FP_DLC_don_vi']:.1f} |")
-    L += ["", f"**Luật chọn (quy trình K0, mục 4):** tổng TP sót nhỏ nhất = {tong[duoc_chon]['tong_TP_sot']:.2f} "
+    if a.da_dang_ky:
+        L += ["", f"**Phương pháp đăng ký trước (quy_trinh_chot.md mục 7): {a.da_dang_ky}.** Dòng dưới chỉ là hậu kiểm "
+              "(áp luật mục 4 trên chính tập này, sau khi đã xem kết quả); KHÔNG dùng để chọn lại phương pháp.", "",
+              "Ngưỡng theo val (điểm xác suất): " + "; ".join(
+                  f"{t}: TFIDF {bang[t]['nguong']['TFIDF']:.4f}, DL_ens {bang[t]['nguong']['DL_ens']:.4f}, "
+                  + ", ".join(f"le{al} {bang[t]['nguong'][f'DL_ens@le{al}']:.4f}" for al in LE) for t in tens) + "."]
+    L += ["", f"**{'Hậu kiểm — ' if a.da_dang_ky else ''}Luật chọn (quy trình K0, mục 4):** tổng TP sót nhỏ nhất = {tong[duoc_chon]['tong_TP_sot']:.2f} "
           f"(các phương pháp đạt: {', '.join(ung)}); trong đó giảm FP TB cao nhất: **{duoc_chon}** "
           f"({tong[duoc_chon]['giam_FP_TB']:.1f}%)."]
     for t in tens:
@@ -328,8 +341,37 @@ def tinh(a):
                 L.append(f"- {t} / {p}: {', '.join(sot[t][p])}")
     (out / "BANG.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))
+    if a.da_dang_ky:
+        bang_k4(bang, tong, tens, a.da_dang_ky, out / "BANG_K4.md", a.tieu_de)
     if a.hinh:
-        ve_hinh(tong, duoc_chon, a.hinh, a.tieu_de)
+        ve_hinh(tong, danh_dau, a.hinh, a.tieu_de)
+
+
+def bang_k4(bang, tong, tens, dk, path, tieu_de):
+    """(K4, quy_trinh_chot.md mục 6.5) mỗi cách chia một dòng + dòng gộp; cột: test TP/FP, rồi TP sót / giảm FP từng
+    phương pháp. Hai bảng (phương pháp #1–6 và #7–12) cho dễ đọc."""
+    def o(t, p):
+        m = bang[t]["pp"][p]
+        gd = f"{m['giam_FP_TB']:.1f}" + (f" ± {m['giam_FP_DLC']:.1f}" if len(m["giam_FP"]) > 1 else "")
+        return f"{'/'.join(map(str, m['TP_sot']))} / {gd}"
+
+    def g(p):
+        tg = tong[p]
+        don = "9 run" if p in MOT_SEED else "n = 3"
+        return (f"{tg['tong_TP_sot']:.2f} (0 sót: {tg['so_don_vi_0_sot']}/{tg['so_don_vi']}) / "
+                f"{tg['giam_FP_TB']:.1f} ± {tg['giam_FP_DLC_don_vi']:.1f} ({don})")
+    L = [f"# {tieu_de} — bảng K4", "",
+         "Ô: TP sót / giảm FP %. Phương pháp một seed (DL, DL+TFIDF): TP sót từng seed 2026/1/2, giảm FP TB ± ĐLC qua "
+         "3 seed. Dòng gộp: tổng TP sót (TB qua seed với phương pháp một seed), số đơn vị có 0 sót, giảm FP TB ± ĐLC "
+         f"(qua 9 run hoặc 3 cách chia). Phương pháp đăng ký trước: **{dk}** (in đậm)."]
+    for nhom in (THU_TU[:6], THU_TU[6:]):
+        L += ["", "| Cách chia | test TP / FP | " + " | ".join(f"**{p}**" if p == dk else p for p in nhom) + " |",
+              "|---" * (len(nhom) + 2) + "|"]
+        for t in tens:
+            L.append(f"| {t} | {bang[t]['so_TP']} / {bang[t]['so_FP']} | " + " | ".join(o(t, p) for p in nhom) + " |")
+        L.append(f"| **gộp** | {sum(bang[t]['so_TP'] for t in tens)} / {sum(bang[t]['so_FP'] for t in tens)} | "
+                 + " | ".join(g(p) for p in nhom) + " |")
+    Path(path).write_text("\n".join(L) + "\n", encoding="utf-8")
 
 
 def ve_hinh(tong, duoc_chon, path, tieu_de):
@@ -374,6 +416,8 @@ def main():
     t.add_argument("--boot-pp", default=None, help="phương pháp cần KTC bootstrap so với TFIDF (K4)")
     t.add_argument("--n-boot", type=int, default=2000)
     t.add_argument("--seed", type=int, default=12345)
+    t.add_argument("--da-dang-ky", default=None,
+                   help="(K4) phương pháp đã đăng ký trước; đánh dấu nó thay cho kết quả luật áp trên chính tập này")
     a = ap.parse_args()
     cham(a) if a.lenh == "cham" else tinh(a)
 
