@@ -96,7 +96,17 @@ lại sự cố ở mục 8.
 
 ## 7. Phương pháp được chọn
 
-(Điền sau K2 / K3, trước K4, bằng commit riêng.)
+### 7.1 Nhãn v4 (sau K2, commit `2c7d662`, trước K4)
+
+Áp luật mục 4 trên 4 tập dev nhãn v4 (`runs/k2_bang_v4/BANG.md`):
+- Tổng TP sót nhỏ nhất = **0**, đạt bởi `DL_ens@le0.1` (giảm FP TB 68,8%) và `HOAC(DL_ens@le0.1,TFIDF)` (65,9%).
+- Giảm FP TB cao nhất trong hai phương pháp đó: **`DL_ens@le0.1`**.
+
+**Phương pháp được chọn cho nhãn v4: `DL_ens@le0.1`** — trung bình xác suất DL của 3 seed (2026, 1, 2), ngưỡng =
+0,1 × điểm `DL_ens` thấp nhất của TP val.
+
+Ghi chú: phương pháp này đổi giảm FP lấy an toàn (trên dev giảm FP 17,7–97,4%, thấp hơn TF-IDF trung bình 92,3%).
+Luật chọn được giữ nguyên như đã viết; K4 sẽ báo mọi phương pháp, không chỉ phương pháp này.
 
 ## 8. Nhật ký thực hiện
 
