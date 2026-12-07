@@ -404,6 +404,25 @@ def ly_do_doi_nhan_v4(chunk_cfg, rules_base):
     return None
 
 
+def la_file_kiem_thu_batfish(path):
+    """(K3) File thuộc bộ kiểm thử của batfish (fixture parser / unit test), xác định chỉ bằng đường dẫn nguồn:
+    batfish_configs/projects/.../src/test/resources/... Không gồm batfish_configs/networks/ (mạng ví dụ) hay docs/."""
+    p = (path or "").replace("\\", "/")
+    return p.startswith("batfish_configs/projects/") and "/src/test/resources/" in p
+
+
+def ly_do_doi_nhan_v5(chunk_cfg, cfg_path, rules_base):
+    """(K3, cờ --nhan-v5 = v4 + quy tắc này) Đoạn cấu hình lấy từ file kiểm thử của batfish mà KHÔNG có giá trị bí mật
+    (cùng định nghĩa co_gia_tri_bi_mat với placeholder v3 như v4) là FP, bất kể có IP RFC 1918 hay hostname "thật".
+    Lý do: đó là file kiểm thử phần mềm, không phải dữ liệu hạ tầng của tổ chức nào. Chỉ dùng siêu dữ liệu nguồn;
+    không dùng điểm model hay danh sách TP bị sót. Quy tắc viết trước khi chạy (docs/quy_trinh_chot.md, mục 5)."""
+    if chunk_cfg is None or not la_file_kiem_thu_batfish(cfg_path):
+        return None
+    if co_gia_tri_bi_mat(chunk_cfg, rules_base, _PH3):
+        return None
+    return "v5_file_kiem_thu_batfish_khong_bi_mat"
+
+
 def cfg_ngan_khong_bi_mat(rng, cfg, rules_base):
     """(B1, cờ --fp-cfg-ngan) FP khó từ cấu hình THẬT công khai: đoạn ngắn 3–9 dòng quanh một dòng định danh
     (hostname/sysname/set version/banner, G01–G07) mà KHÔNG khớp luật nào khác (không bí mật, không IP nội bộ)
@@ -591,7 +610,13 @@ def main():
     ap.add_argument("--giu-toan-van", action="store_true",
                     help="(H4) lưu toàn bộ payload vào trường text (mặc định chỉ 12.000 ký tự đầu). Không đổi incident, "
                          "nhãn, cửa sổ hay vector luật; chỉ để đo độ trễ đầu-cuối trên payload dài")
+    ap.add_argument("--nhan-v5", action="store_true",
+                    help="(K3) quy tắc nhãn v5 = v4 + đoạn cấu hình từ file kiểm thử batfish (projects/.../src/test/resources/) "
+                         "không có giá trị bí mật là FP, bất kể IP nội bộ. Chỉ đổi nhãn, không đổi incident. "
+                         "Ghi thêm v5_doi_nhan.jsonl")
     a = ap.parse_args()
+    if a.nhan_v5:
+        a.nhan_v4 = True                   # v5 gồm v4
     global MUOI_CHIA
     MUOI_CHIA = a.muoi_chia
     if a.nhan_v4 and a.nhan_v3:
@@ -660,6 +685,7 @@ def main():
 
     out = {"train": [], "val": [], "test": []}
     v4_doi = []                            # (N1) các TP bị nhãn v4 đổi thành FP, kèm đoạn cấu hình gốc để xem bằng mắt
+    v5_doi = []                            # (K3) các TP (theo v4) bị nhãn v5 đổi thành FP
     stats = Counter()
     tries = 0
     while sum(len(v) for v in out.values()) < a.n and tries < a.n * 4:
@@ -667,6 +693,7 @@ def main():
         label = int(rng.random() < a.pos)
         meta = {}
         chunk_cfg = None                   # (N1) đoạn cấu hình công khai gốc, trước khi bọc/ghép nhiễu
+        cfg_path = None                    # (K3) đường dẫn nguồn của đoạn cấu hình đó (siêu dữ liệu, cho nhãn v5)
         # --- nội dung chính
         if label == 1:
             inj = None
@@ -681,6 +708,7 @@ def main():
                 else:
                     kind, group, split = f"cfg_cong_khai:{cfg['family']}", "cfg:" + cfg["path"], cfg["split"]
                     chunk_cfg = inj
+                    cfg_path = cfg["path"]
             if inj is None:
                 kind, fn = S.chon(rng, S.POSITIVE_GENS)
                 inj = fn(rng)
@@ -732,6 +760,11 @@ def main():
             if ly_do:
                 label_ra = 0
                 meta["v4_doi_nhan"] = ly_do
+        if a.nhan_v5 and label_ra == 1:    # (K3) chỉ xét TP còn lại sau v4; chỉ dựa vào siêu dữ liệu nguồn
+            ly_do5 = ly_do_doi_nhan_v5(chunk_cfg, cfg_path, rules_base)
+            if ly_do5:
+                label_ra = 0
+                meta["v5_doi_nhan"] = ly_do5
         rec = {"id": f"pub-{len(out['train']) + len(out['val']) + len(out['test']):06d}", "source": "pub:" + kind,
                "dest_host": rng.choice(HOSTS[carrier]), "channel": "web_post", "text": text, "label": label_ra,
                "label_soft": float(label_ra), "label_src": "synthetic",
@@ -744,11 +777,16 @@ def main():
         # giữ phần đầu để xem; vector luật + cửa sổ đã tính trên toàn văn. (H4) --giu-toan-van: lưu cả payload để đo độ trễ
         rec["text"] = text if a.giu_toan_van else text[:12000]
         out[split].append(rec)
-        if label_ra != label:
+        if "v4_doi_nhan" in meta:
             stats[f"v4_doi_nhan:{meta['v4_doi_nhan']}"] += 1
             stats[f"v4_doi_nhan_{split}"] += 1
             v4_doi.append({"id": rec["id"], "split": split, "kind": kind, "ly_do": meta["v4_doi_nhan"],
                            "doan_cfg": chunk_cfg})
+        if "v5_doi_nhan" in meta:
+            stats[f"v5_doi_nhan:{meta['v5_doi_nhan']}"] += 1
+            stats[f"v5_doi_nhan_{split}"] += 1
+            v5_doi.append({"id": rec["id"], "split": split, "kind": kind, "ly_do": meta["v5_doi_nhan"],
+                           "nguon": cfg_path, "doan_cfg": chunk_cfg})
         stats[f"{split}:{label_ra}"] += 1
         stats[f"kind:{kind}:{label_ra}"] += 1
         stats[f"carrier:{carrier}:{label_ra}"] += 1
@@ -759,6 +797,8 @@ def main():
         C.write_jsonl(od / f"{sp}.jsonl", rows)
     if a.nhan_v4:
         C.write_jsonl(od / "v4_doi_nhan.jsonl", v4_doi)
+    if a.nhan_v5:
+        C.write_jsonl(od / "v5_doi_nhan.jsonl", v5_doi)
     ex = od / "examples"
     ex.mkdir(parents=True, exist_ok=True)
     for lab in (1, 0):

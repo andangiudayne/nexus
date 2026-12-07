@@ -442,6 +442,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **K0 (quy trình viết trước):** `docs/quy_trinh_chot.md`, commit và push lúc 10:44 ngày 07/12 trước mọi thí nghiệm: tập dev/giữ kín, 12 phương pháp ứng viên, luật chọn, định nghĩa nhãn v5, các số sẽ báo, cam kết chạy K4 một lần.
 - **K1 (3 tập giữ kín):** dựng `k1_v4_chia{4,5,6}` (test 2.033 / 1.559 / 2.062 incident). Chỉ ghi kích thước và số nhóm nguồn chung; không xem nhãn test. Không có rò rỉ nhóm nguồn train/val ↔ test.
 - **K2 (ensemble, lưới an toàn, lề ngưỡng; 4 tập dev nhãn v4):** thêm `code/ket_hop_nang_cao.py` (chấm lại val/test, khớp `ket_qua.json` ở 14/14 run). Ensemble 3 seed giảm dao động (cách chia cũ: 98,2 ± 0,3% so với 97,5 ± 1,5%) nhưng vẫn sót 8 TP trên 4 tập; HOAC(DL_ens, TF-IDF) sót 2, giảm FP 92,0%. Chỉ lề α = 0,1 cho 0 sót trên cả 4 tập, nhưng giảm FP chỉ 68,8% (chia1: 17,7%). Theo luật K0, phương pháp được chọn là **`DL_ens@le0.1`**; hình `docs/hinh/an_toan_nguong.png`.
+- **K3 (nhãn v5 theo nguồn):** thêm cờ `--nhan-v5` (v4 + file kiểm thử batfish không có bí mật là FP). Bản v4 dựng lại giống hệt từng byte; v5 chỉ đổi 44–50 TP → FP mỗi benchmark, 20/20 mẫu xem bằng mắt đúng định nghĩa. 12 run trên 4 tập dev: mọi phương pháp giảm FP 97–99,6%, nhưng vẫn không phương pháp nào 0 sót trên cả 4 tập (nhỏ nhất 2 TP, `DL_ens@le0.1`, 97,3%). Luật K0 chọn **`DL_ens@le0.1`** cho v5. Dựng thêm `k1_v5_chia{4,5,6}` (cùng incident với bản v4, chỉ kiểm tra nội dung, không xem nhãn test).
 
 ---
 
@@ -1176,6 +1177,44 @@ Test của các tập dev: cũ 211 TP / 1.736 FP; chia1 303 / 1.431; chia2 261 /
 - **Không phương pháp nào vừa 0 sót vừa giảm FP cao trên cả 4 tập dev.** Đường biên rõ: muốn tổng TP sót = 0 thì giảm FP trung bình chỉ còn 66–69%; chấp nhận 1–2 TP sót trên 4 tập thì đạt 91–92% (HOAC); chấp nhận 7–8 thì 97–99% (DL, DL_ens).
 - **Luật chọn (K0, mục 4) chọn `DL_ens@le0.1`:** hai phương pháp đạt tổng TP sót nhỏ nhất (0) là `DL_ens@le0.1` (68,8%) và `HOAC(DL_ens@le0.1,TFIDF)` (65,9%); chọn phương pháp có giảm FP cao hơn. Đây là phương pháp thiên hẳn về an toàn: giảm FP trung bình thấp hơn TF-IDF đơn lẻ (92,3%) và dao động 17,7–97,4% giữa các cách chia.
 - **Cảnh báo về thiên lệch chọn:** α = 0,1 được chọn trong 3 giá trị trên chính 4 tập dev, và "0 sót" trên dev có một phần là do chọn. Tập giữ kín (K4) mới cho biết nó có giữ được 0 sót trên dữ liệu chưa thấy hay không.
+
+**K3. Nhãn v5 theo nguồn** (`build_public_bench.py --nhan-v5`; `runs/k3_v5_<chia>_s{2026,1,2}`, bảng `runs/k3_bang_v5/BANG.md`, hình `docs/hinh/an_toan_nguong_v5.png`, 20 mẫu xem bằng mắt `runs/k3_log/mau_xem_bang_mat.md`)
+
+*Quy tắc* (viết trước khi cài, `docs/quy_trinh_chot.md` mục 5): v5 = v4 + đoạn cấu hình lấy từ file kiểm thử của batfish (đường dẫn `batfish_configs/projects/…/src/test/resources/…`) mà **không có giá trị bí mật** (cùng định nghĩa với v4) là FP, bất kể có IP RFC 1918 hay không. Chỉ dùng đường dẫn nguồn; không dùng điểm model. Cài giống v4: chỉ đổi nhãn khi ghi ra.
+
+*Kiểm tra cài đặt:* dựng lại `--nhan-v4` bằng code mới: `train/val/test.jsonl` và `v4_doi_nhan.jsonl` **giống hệt từng byte** với `pub_v4_cs2_n12000`. Mỗi benchmark v5 có cùng 12.000 incident với bản v4 tương ứng (0 incident khác nội dung, cửa sổ, vector luật); chỉ khác nhãn, và chỉ theo chiều TP → FP.
+
+| Cách chia (dev) | TP → FP do v5 (train / val / test) | Test TP v4 → v5 |
+|---|---|---|
+| cũ | 44 (30 / 10 / 4) | 211 → 207 |
+| chia1 | 50 (35 / 7 / 8) | 303 → 295 |
+| chia2 | 44 (29 / 6 / 9) | 261 → 252 |
+| chia3 | 48 (35 / 8 / 5) | 298 → 293 |
+
+Mọi đoạn bị đổi đều thuộc `cfg_cong_khai:batfish_configs`. **Xem bằng mắt 20 mẫu ngẫu nhiên** (seed 17, trộn 4 cách chia): 20/20 đúng định nghĩa: đều là fixture kiểm thử parser (hostname là tên bài test: `nxos_bgp_med_no`, `static-route-overwrite`, `ios-vrf-leaking`…), không có giá trị bí mật, chỉ có IP nội bộ kiểu `10.0.0.1`. Hai trong 20 mẫu (`pub-003877` chia2, `pub-008913` chia3) là TP mà DL từng sót ở H1; đây là nhóm ranh giới mà v5 nhắm tới, nhưng quy tắc được viết theo nguồn, không theo danh sách TP bị sót.
+
+*Kết quả (12 run, cấu hình chính thức, 14–18 phút mỗi run, 4 run song song; điểm tính lại khớp `ket_qua.json` 36/36):*
+
+| Phương pháp | cũ: sót / giảm FP | chia1 | chia2 | chia3 | **Tổng TP sót** | Đơn vị có 0 sót | **Giảm FP TB** |
+|---|---|---|---|---|---|---|---|
+| TFIDF | 2 / 98,3 | 3 / 98,0 | 1 / 98,0 | 0 / 98,3 | 6 | 1/4 | 98,1 |
+| DL (1 seed) | 5/1/1 / 99,6 ± 0,3 | 4/4/4 / 99,3 ± 0,2 | 2/2/3 / 99,5 ± 0,3 | 0/0/0 / 99,1 ± 1,1 | 8,67 | 3/12 | 99,4 |
+| DL+TFIDF (1 seed) | 4/1/1 / 99,4 | 3/3/3 / 98,4 | 1/1/3 / 98,8 | 0/0/0 / 99,0 | 6,67 | 3/12 | 98,9 |
+| DL_ens | 1 / 99,8 | 4 / 99,4 | 2 / 99,7 | 0 / 99,7 | 7 | 1/4 | **99,6** |
+| DL_ens+TFIDF | 3 / 99,7 | 3 / 98,5 | 2 / 99,1 | 0 / 99,3 | 8 | 1/4 | 99,2 |
+| HOAC(DL_ens,TFIDF) | 1 / 98,2 | 2 / 97,9 | 1 / 98,0 | 0 / 98,1 | 4 | 1/4 | 98,1 |
+| DL_ens@le0.5 | 1 / 99,7 | 2 / 98,6 | 1 / 99,4 | 0 / 99,2 | 4 | 1/4 | 99,2 |
+| DL_ens@le0.2 | 1 / 99,5 | 1 / 97,7 | 1 / 99,1 | 0 / 98,1 | 3 | 1/4 | 98,6 |
+| **DL_ens@le0.1** (được chọn) | 1 / 99,2 | 0 / 95,7 | 1 / 98,3 | 0 / 96,2 | **2** | 2/4 | 97,3 |
+| HOAC(DL_ens@le0.5,TFIDF) | 1 / 98,2 | 2 / 97,8 | 1 / 98,0 | 0 / 98,1 | 4 | 1/4 | 98,0 |
+| HOAC(DL_ens@le0.2,TFIDF) | 1 / 98,2 | 1 / 97,5 | 1 / 98,0 | 0 / 97,6 | 3 | 1/4 | 97,8 |
+| HOAC(DL_ens@le0.1,TFIDF) | 1 / 98,2 | 0 / 95,6 | 1 / 97,8 | 0 / 96,0 | 2 | 2/4 | 96,9 |
+
+**Nhận xét:**
+- v5 là **định nghĩa bài toán khác, hẹp hơn** (file kiểm thử phần mềm không có bí mật không còn là "lộ hạ tầng"), không phải sửa nhãn cho model đẹp hơn. Kết quả v4 và v5 trình bày song song.
+- Với v5, mọi phương pháp giảm FP cao và ổn định hơn (TF-IDF 98,1 ± 0,2%; DL_ens 99,6%). Lề α = 0,1 không còn làm sụp giảm FP như ở v4 (97,3% so với 68,8%): TP val điểm thấp nhất không còn là file test batfish nên ngưỡng gốc cao hơn, nhân 0,1 vẫn đủ lọc FP.
+- **Nhưng v5 không làm hết TP sót.** Không phương pháp nào có tổng 0 trên 4 tập dev (nhỏ nhất là 2). Các TP còn sót: `pub-006767` (bảng kê thiết bị không luật nào khớp, đã biết từ H1, chỉ lề α = 0,1 giữ được), và vài file test batfish vẫn là TP vì đoạn có giá trị trông như bí mật (ví dụ `pub-011532`, `pub-008362`), cùng 3 TP khác mà DL một seed sót ở chia1. Nhóm ranh giới vẫn còn, chỉ nhỏ hơn.
+- **Luật chọn (K0) cho v5 cũng chọn `DL_ens@le0.1`** (tổng 2 TP sót, giảm FP 97,3%; `HOAC(DL_ens@le0.1,TFIDF)` cũng 2 sót nhưng 96,9%).
 
 ### 10.2 Bài học
 
