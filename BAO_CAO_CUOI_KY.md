@@ -11,7 +11,7 @@
 
 ## Tóm tắt
 
-Hệ thống chống rò rỉ dữ liệu (DLP) dựa trên regex tạo rất nhiều báo động giả (FP). Đề tài xây một model đặt sau DLP để tự đóng FP, với ràng buộc không bỏ sót cảnh báo thật (TP): ngưỡng được chọn trên val để giữ 100% TP. Vì không có dữ liệu DLP công khai có nhãn, chúng tôi dựng benchmark **NexusLeak-Pub** (12.000 incident) từ 22 nguồn công khai và một bộ 25 regex công khai. Model **HybridMIL** đọc các cửa sổ quanh chuỗi khớp regex bằng một encoder nhỏ (ettin-encoder-32m), kết hợp vector luật, và chỉ ra cửa sổ quyết định. Trên cách chia dữ liệu gốc với quy tắc nhãn v4, HybridMIL không sót TP nào ở 5 seed và lọc **97,5 ± 1,5%** FP, hơn TF-IDF ký tự 21,9 điểm (KTC 95%: 20,0–23,8); công cụ có sẵn CredSweeper lọc 0% và LLM zero-shot (Qwen2.5-7B) lọc 9,8% mà vẫn sót 1 TP. Tuy nhiên, kiểm tra trên **3 cách chia dữ liệu khác** cho thấy kết quả này lạc quan: HybridMIL sót TP ở 8/9 run và chỉ ngang TF-IDF (97,5% so với 97,8%). TP bị sót gần như đều là file test cấu hình mà quy tắc nhãn v4 tách TP/FP chỉ dựa vào IP nội bộ. Hạn chế chính: benchmark tổng hợp, nhãn sinh theo quy tắc, và ngưỡng recall 100% chọn trên val không đảm bảo 0 TP sót trên dữ liệu mới. Mô hình chạy khoảng 0,1 giây mỗi incident trên CPU (0,6 giây với payload trên 100 KB).
+Hệ thống chống rò rỉ dữ liệu (DLP) dựa trên regex tạo rất nhiều báo động giả (FP). Đề tài xây một model đặt sau DLP để tự đóng FP, với ràng buộc không bỏ sót cảnh báo thật (TP): ngưỡng được chọn trên val để giữ 100% TP. Vì không có dữ liệu DLP công khai có nhãn, chúng tôi dựng benchmark **NexusLeak-Pub** (12.000 incident) từ 22 nguồn công khai và một bộ 25 regex công khai. Model **HybridMIL** đọc các cửa sổ quanh chuỗi khớp regex bằng một encoder nhỏ (ettin-encoder-32m), kết hợp vector luật, và chỉ ra cửa sổ quyết định. Trong giai đoạn phát triển, trên cách chia dữ liệu gốc, HybridMIL không sót TP nào ở 5 seed và lọc 97,5% FP (TF-IDF ký tự: 75,6%); nhưng trên 3 cách chia khác nó sót TP ở 8/9 run và chỉ ngang TF-IDF. Vì vậy kết quả cuối được chốt theo một **quy trình viết và công bố trước** mọi thí nghiệm: chọn phương pháp trên 4 tập dev, rồi đo **một lần** trên 3 tập test giữ kín (915 TP, 4.739 FP; 9 run). Phương pháp được chọn trên dev (ensemble 3 seed, ngưỡng hạ 10 lần) **không sót TP nào trên tập giữ kín nhưng chỉ lọc 32,9% FP**, kém hẳn TF-IDF (94,5%, sót 2 TP); hiệu −61,6 điểm (KTC 95%: −62,3 đến −61,0). Không phương pháp nào vừa 0 sót vừa lọc FP tốt hơn TF-IDF ở cả 3 tập giữ kín. DL một seed lọc 95,1% nhưng sót TP ở 6/9 run; trung bình xác suất DL và TF-IDF lọc 98,0% FP và sót trung bình 3,67 TP trên 915 (0,4%). Kết luận: **trên benchmark công khai này, deep learning không hơn TF-IDF một cách tin cậy ở ràng buộc recall 100%**, và ngưỡng recall 100% chọn trên val không đảm bảo 0 sót trên dữ liệu mới. Công cụ có sẵn CredSweeper lọc 0% và LLM zero-shot (Qwen2.5-7B) lọc 9,8% mà vẫn sót TP. Hạn chế chính: benchmark tổng hợp và nhãn sinh theo quy tắc. HybridMIL chạy khoảng 0,1 giây mỗi incident trên CPU.
 
 ---
 
@@ -24,8 +24,9 @@ Hệ thống chống rò rỉ dữ liệu (DLP) dựa trên regex quét mọi n�
 **Đóng góp:**
 1. **Benchmark NexusLeak-Pub**, dựng hoàn toàn từ nguồn công khai bằng script (không phát hành lại dữ liệu), cùng **bộ 25 regex công khai** viết lại từ netconan/RANCID và các định dạng hash đã công bố.
 2. **HybridMIL:** model đa cửa sổ (multiple-instance learning). Model chỉ đọc các cửa sổ quanh chuỗi khớp regex, kết hợp vector luật và đích gửi, và cho biết cửa sổ nào quyết định (giải thích được).
-3. **Phân tích lỗi dữ liệu:** tìm ra lỗi cắt cửa sổ làm mất bằng chứng (cửa sổ v2) và các nhãn sai theo quy tắc (nhãn v4). Hai thay đổi này có tác dụng lớn hơn mọi thay đổi model đã thử; riêng nhãn v4 được chỉnh sau khi xem test, và kiểm tra trên cách chia mới cho thấy nó còn một điểm yếu cụ thể (mục 4.1).
-4. **Đánh giá nghiêm ngặt và trung thực:** 5 seed, khoảng tin cậy bootstrap, ablation, đường recall – giảm FP, **kiểm tra lại trên 3 cách chia dữ liệu mới** (kết quả chính không giữ được, và được báo cáo như vậy), so sánh với công cụ có sẵn (CredSweeper) và LLM zero-shot, tổng quát hoá sang 2 hãng chưa thấy, payload dài đến 400 KB, đo độ trễ CPU, gói tái lập (phụ lục).
+3. **Phân tích lỗi dữ liệu:** tìm ra lỗi cắt cửa sổ làm mất bằng chứng (cửa sổ v2) và các nhãn sai theo quy tắc (nhãn v4, v5). Sửa dữ liệu có tác dụng lớn hơn mọi thay đổi model đã thử. Nhóm TP khó nhất (file kiểm thử parser có IP nội bộ, không có bí mật) được xác định rõ và lặp lại ở mọi lần kiểm tra.
+4. **Quy trình chốt kết quả viết trước và kết quả âm được báo đầy đủ** (mục 4, mục 7): tập dev và tập test giữ kín tách bạch, 12 phương pháp ứng viên và luật chọn công bố trước ([commit K0](https://github.com/andangiudayne/nexus/commit/19bc65aca4948ee998fc70e2580a5dbec8904fa5)), K4 chạy một lần. Kết quả cho thấy rõ cái giá của an toàn: muốn 0 TP sót trên dữ liệu chưa thấy thì phải bỏ phần lớn lợi ích lọc FP, và lề ngưỡng chọn trên dev không chuyển được sang tập giữ kín.
+5. **Đánh giá phụ:** nhiều seed, khoảng tin cậy bootstrap, ablation, đường recall – giảm FP, so sánh với công cụ có sẵn (CredSweeper) và LLM zero-shot, tổng quát hoá sang 2 hãng chưa thấy, payload dài đến 400 KB, độ trễ CPU, gói tái lập (phụ lục).
 
 ---
 
@@ -70,7 +71,7 @@ Gần như luật nào cũng khớp ở **cả TP lẫn FP**, nên chỉ nhìn r
 
 ### 2.4 Quy tắc gán nhãn
 
-Nhãn được sinh theo quy tắc. Quy tắc đã được sửa ba lần, mỗi lần sau khi kiểm tra lỗi:
+Nhãn được sinh theo quy tắc. Quy tắc đã được sửa ba lần, mỗi lần sau khi kiểm tra lỗi (v2–v4); v5 được viết trước khi chạy, trong đợt chốt kết quả:
 
 | Phiên bản | Cờ | Đoạn cấu hình công khai là TP khi | Lý do sửa |
 |---|---|---|---|
@@ -78,8 +79,9 @@ Nhãn được sinh theo quy tắc. Quy tắc đã được sửa ba lần, mỗ
 | v2 | `--nhan-v2` | có giá trị bí mật (luật G08–G25) **hoặc** ≥ 10 dòng cấu hình | đoạn chỉ có dòng `hostname` bị gán TP |
 | v3 | `--nhan-v3` | như v2, coi `COMMUNITY`/`public`… là placeholder, và chuỗi khớp phải nằm trong chính nội dung TP | file test parser có giá trị mẫu (C5) |
 | **v4** | `--nhan-v4` | có giá trị bí mật, **hoặc** ≥ 10 dòng **và** có định danh hạ tầng thật (IP RFC 1918, hostname/neighbor không phải tên mẫu) | file test parser batfish ≥ 10 dòng, không có bí mật, mọi model đều sót (N1) |
+| v5 | `--nhan-v5` | như v4, trừ đoạn lấy từ **file kiểm thử của batfish** (`batfish_configs/projects/…/src/test/resources/…`) mà không có giá trị bí mật: luôn là FP | định nghĩa bài toán hẹp hơn: file kiểm thử phần mềm không phải dữ liệu hạ tầng; viết trước khi chạy, chỉ dựa vào đường dẫn nguồn (K3) |
 
-Nhãn v4 chỉ đổi nhãn, không đổi incident: 249 TP (12,1%) thành FP, trong đó 246 là file test parser batfish. Xem bằng mắt 20 mẫu ngẫu nhiên thì cả 20 đều đúng định nghĩa (mục 10.1, N1).
+Nhãn v4 chỉ đổi nhãn, không đổi incident: 249 TP (12,1%) thành FP, trong đó 246 là file test parser batfish. Xem bằng mắt 20 mẫu ngẫu nhiên thì cả 20 đều đúng định nghĩa (mục 10.1, N1). Nhãn v5 đổi thêm 44–50 TP thành FP mỗi benchmark (20/20 mẫu xem bằng mắt đúng định nghĩa). **Nhãn v4 là định nghĩa chính của đề tài**; v5 được báo song song, không thay thế.
 
 ---
 
@@ -111,10 +113,72 @@ Backbone chính: ettin-encoder-32m [12], chọn vì nhanh trên CPU. GPU dùng �
   - B3: công cụ có sẵn **CredSweeper** 1.20.0 [5] (Samsung, MIT) với bộ lọc ML (ONNX) của nó, chạy trên toàn bộ payload; điểm incident = xác suất ML cao nhất trong các phát hiện, 0 nếu không phát hiện gì. Công cụ được thiết kế cho mã nguồn, không cho cấu hình thiết bị mạng: đây là so sánh với công cụ có sẵn, không phải đánh giá công cụ đó;
   - B4: **LLM zero-shot** Qwen2.5-7B-Instruct [19] (Apache-2.0, 4-bit) đọc các cửa sổ giống HybridMIL; điểm = P(LEAK) từ logit token đầu (prompt ở phụ lục C).
 - **Kết hợp DL + TF-IDF** (`evaluate.py --ket-hop`): trung bình xác suất của DL và B2. Không học thêm tham số nào trên val.
+- **Ensemble, lưới an toàn và lề ngưỡng** (đợt chốt, `code/ket_hop_nang_cao.py`): `DL_ens` = trung bình xác suất DL của 3 seed; `HOAC` = giữ incident nếu một trong hai phương pháp giữ (mỗi bên ngưỡng recall 100% riêng); `@leα` = hạ ngưỡng xuống α lần điểm thấp nhất của TP val. Định nghĩa đầy đủ 12 phương pháp ở mục 4.
 
 ---
 
-## 4. Kết quả chính (N2)
+## 4. Kết quả chính: tập test giữ kín (K4)
+
+**Vì sao cần một đợt chốt riêng.** Trong giai đoạn phát triển, quy tắc nhãn v4 được chỉnh sau khi xem các TP bị sót, có cả TP của tập test (mục 8), và kết quả trên cách chia gốc không giữ được trên 3 cách chia khác (mục 4.2). Vì vậy kết quả chính của đề tài được đo theo một quy trình **viết, commit và push trước mọi thí nghiệm của đợt chốt** (`docs/quy_trinh_chot.md`, [commit K0](https://github.com/andangiudayne/nexus/commit/19bc65aca4948ee998fc70e2580a5dbec8904fa5), 07/12/2026 10:44):
+- **Tập dev:** cách chia gốc và 3 cách chia `chia1–3` (mục 4.1–4.2). Mọi lựa chọn (phương pháp, ngưỡng, nhãn) chỉ được làm trên dev.
+- **Tập test giữ kín:** 3 cách chia mới `chia4–6` (`build_public_bench.py --muoi-chia`, cùng 12.000 incident, cùng nhãn v4). Chưa từng được huấn luyện, chấm điểm hay xem nhãn test cho đến K4; không có file cấu hình nào nằm ở cả train/val lẫn test.
+- **12 phương pháp ứng viên** (mục 4.3): TF-IDF, DL một seed, DL + TF-IDF, ensemble 3 seed (`DL_ens`), `DL_ens` + TF-IDF, lưới an toàn "giữ nếu `DL_ens` **hoặc** TF-IDF giữ" (`HOAC`), và ngưỡng có lề `DL_ens@leα` = α × điểm `DL_ens` thấp nhất của TP val (α = 0,5 / 0,2 / 0,1), có và không có lưới an toàn.
+- **Luật chọn (viết trước):** ít TP sót nhất trên tổng 4 tập dev; hoà thì lấy giảm FP trung bình cao nhất. Áp lên dev cho kết quả **`DL_ens@le0.1`** (0 TP sót trên 4 tập dev, giảm FP 68,8%), ghi vào quy trình bằng [một commit riêng](https://github.com/andangiudayne/nexus/commit/9deb3a24a5a62d5d160a35da861ef7b226508382) trước khi huấn luyện run nào trên tập giữ kín; nhãn v5 cũng chọn `DL_ens@le0.1` ([commit](https://github.com/andangiudayne/nexus/commit/bf1662f6b9c2104c5a832fbb02b21dcd72936a8a)).
+- **K4 chạy một lần:** 3 cách chia × 3 seed (2026, 1, 2) × 2 quy tắc nhãn = 18 run, cấu hình chính thức (mục 4.1). 18/18 run xong không lỗi, không chạy lại run nào. Mọi phương pháp đều được báo, không chỉ phương pháp được chọn.
+
+**Bảng K4a. Tập test giữ kín, nhãn v4 (kết quả chính).** Ô: TP sót / giảm FP %. Phương pháp một seed (DL, DL + TF-IDF): TP sót theo seed 2026/1/2, giảm FP trung bình ± ĐLC qua 3 seed. Dòng gộp: tổng TP sót (trung bình qua seed với phương pháp một seed), số đơn vị (run hoặc cách chia) có 0 sót, giảm FP trung bình ± ĐLC (qua 9 run, hoặc qua n = 3 cách chia). Nguồn: `runs/k4_bang_v4/BANG_K4.md`.
+
+| Cách chia | Test TP / FP | TF-IDF (B2) | DL (1 seed) | DL + TF-IDF (1 seed) | DL_ens | DL_ens + TF-IDF | HOAC(DL_ens, TF-IDF) |
+|---|---|---|---|---|---|---|---|
+| chia4 | 271 / 1.762 | 2 / 98,2 | 0/1/1 / 90,7 ± 5,5 | 0/0/0 / 98,1 ± 0,2 | 1 / 94,6 | 0 / 98,2 | 0 / 94,6 |
+| chia5 | 314 / 1.245 | 0 / 88,8 | 5/7/4 / 99,6 ± 0,3 | 4/4/3 / 98,9 ± 0,5 | 5 / 99,5 | 3 / 98,9 | 0 / 88,8 |
+| chia6 | 330 / 1.732 | 0 / 96,6 | 0/0/1 / 94,9 ± 2,4 | 0/0/0 / 97,1 ± 0,4 | 1 / 96,8 | 0 / 97,2 | 0 / 95,9 |
+| **gộp** | 915 / 4.739 | 2 (2/3) / 94,5 ± 5,1 | 6,33 (3/9) / 95,1 ± 4,9 | 3,67 (6/9) / **98,0 ± 0,9** | 7 (0/3) / 97,0 ± 2,5 | 3 (2/3) / **98,1 ± 0,9** | **0 (3/3)** / 93,1 ± 3,8 |
+
+| Cách chia | DL_ens@le0.5 | DL_ens@le0.2 | **DL_ens@le0.1 (chọn trước)** | HOAC(@le0.5, TF-IDF) | HOAC(@le0.2, TF-IDF) | HOAC(@le0.1, TF-IDF) |
+|---|---|---|---|---|---|---|
+| chia4 | 0 / 64,4 | 0 / 4,1 | **0 / 0,0** | 0 / 64,4 | 0 / 4,1 | 0 / 0,0 |
+| chia5 | 2 / 99,2 | 1 / 98,4 | **0 / 97,8** | 0 / 88,8 | 0 / 88,8 | 0 / 88,7 |
+| chia6 | 0 / 89,2 | 0 / 23,8 | **0 / 0,9** | 0 / 88,6 | 0 / 23,8 | 0 / 0,9 |
+| **gộp** | 2 (2/3) / 84,3 ± 17,9 | 1 (2/3) / 42,1 ± 49,7 | **0 (3/3) / 32,9 ± 56,2** | 0 (3/3) / 80,6 ± 14,0 | 0 (3/3) / 38,9 ± 44,3 | 0 (3/3) / 29,9 ± 50,9 |
+
+**So sánh với TF-IDF (bootstrap 2.000 lần theo incident test, seed 12345, ngưỡng cố định theo val, so sánh cặp trên cùng mẫu):**
+- `DL_ens@le0.1` − TF-IDF, hiệu giảm FP: chia4 −98,2 điểm (KTC 95%: −98,8 đến −97,6), chia5 +9,0 (+7,4 đến +10,7), chia6 −95,7 (−96,6 đến −94,7); **gộp −61,6 (−62,3 đến −61,0)**. Xác suất 0 TP sót qua các lần lấy mẫu: 1,000 ở cả 3 cách chia.
+- DL một seed − TF-IDF (trung bình 3 seed): chia4 −7,6 (−8,5 đến −6,7), chia5 +10,8 (+9,2 đến +12,5), chia6 −1,7 (−2,3 đến −1,0).
+- (DL + TF-IDF) − TF-IDF: chia4 −0,1 (−0,3 đến +0,1), chia5 +10,2 (+8,5 đến +11,8), chia6 +0,5 (+0,2 đến +0,8).
+
+**Bảng K4b. Tập test giữ kín, nhãn v5 (định nghĩa hẹp hơn, báo song song).** Nhãn v5 = v4 + file kiểm thử của batfish không có giá trị bí mật là FP (mục 2.4). Cùng incident, 897 TP / 4.757 FP. Nguồn: `runs/k4_bang_v5/BANG_K4.md`.
+
+| Phương pháp | chia4 | chia5 | chia6 | Gộp: TP sót (đơn vị 0 sót) / giảm FP |
+|---|---|---|---|---|
+| TF-IDF | 5 / 98,0 | 0 / 91,2 | 3 / 98,0 | 8 (1/3) / 95,8 ± 3,9 |
+| DL (1 seed) | 0/0/1 / 97,8 | 2/3/1 / 99,5 | 1/2/1 / 97,6 | 3,67 (2/9) / 98,3 ± 1,2 |
+| DL + TF-IDF (1 seed) | 0/3/3 / 97,9 | 0/4/0 / 98,2 | 1/2/1 / 98,3 | 4,67 (3/9) / 98,1 ± 0,9 |
+| DL_ens | 1 / 97,2 | 2 / 99,5 | 1 / 98,8 | 4 (0/3) / **98,5 ± 1,2** |
+| DL_ens + TF-IDF | 1 / 97,9 | 2 / 99,4 | 1 / 98,3 | 4 (0/3) / **98,5 ± 0,8** |
+| HOAC(DL_ens, TF-IDF) | 1 / 96,9 | 0 / 91,2 | 1 / 97,9 | 2 (1/3) / 95,3 ± 3,6 |
+| DL_ens@le0.5 | 0 / 93,1 | 0 / 99,0 | 1 / 98,0 | 1 (2/3) / 96,7 ± 3,2 |
+| DL_ens@le0.2 | 0 / 76,5 | 0 / 97,2 | 1 / 95,6 | 1 (2/3) / 89,8 ± 11,5 |
+| **DL_ens@le0.1 (chọn trước)** | **0 / 45,4** | **0 / 88,6** | **0 / 82,2** | **0 (3/3) / 72,1 ± 23,4** |
+| HOAC(@le0.5, TF-IDF) | 0 / 93,0 | 0 / 91,2 | 1 / 97,5 | 1 (2/3) / 93,9 ± 3,3 |
+| HOAC(@le0.2, TF-IDF) | 0 / 76,5 | 0 / 91,0 | 1 / 95,3 | 1 (2/3) / 87,6 ± 9,9 |
+| HOAC(@le0.1, TF-IDF) | 0 / 45,4 | 0 / 84,6 | 0 / 82,2 | 0 (3/3) / 70,7 ± 22,0 |
+
+Với nhãn v5, `DL_ens@le0.1` − TF-IDF: gộp −23,7 điểm (KTC 95%: −24,8 đến −22,6); chia4 −52,7, chia5 −2,6, chia6 −15,8.
+
+![Kết quả chốt trên tập test giữ kín](docs/hinh/ket_qua_chinh.png)
+
+**Kết luận K4 (trả lời câu hỏi đã viết trước).** Trên tập giữ kín nhãn v4, phương pháp được chọn `DL_ens@le0.1` **có 0 TP sót ở cả 3 cách chia, nhưng gần như không giảm FP** (0,0% / 97,8% / 0,9%, trung bình 32,9%) và **kém TF-IDF rõ rệt** (94,5%; hiệu −61,6 điểm). Với nhãn v5 cũng vậy (72,1% so với 95,8%). Giả thuyết "ensemble + lề ngưỡng cho vừa 0 sót vừa lọc FP tốt hơn TF-IDF" **không được xác nhận**.
+
+**Đọc kết quả** (các nhận xét dưới đây có sau khi xem K4, không dùng để chọn lại phương pháp):
+1. **Vì sao lề α = 0,1 sụp.** Điểm FP của ensemble rất thấp nhưng không bằng 0 (trung vị trên test 0,008 ở chia4, 0,005 ở chia6), trong khi TP val điểm thấp nhất chỉ 0,019–0,020. Ngưỡng 0,1 × 0,019 = 0,0019 rơi xuống dưới gần như mọi FP. Ở chia5, TP val thấp nhất là 0,119, nên ngưỡng 0,012 vẫn lọc 97,8% FP. Lề nhân trên thang xác suất phụ thuộc hoàn toàn vào **một** TP val. Dấu hiệu đã có trên dev (chia1: 17,7%), nhưng luật chọn viết trước chỉ ưu tiên số TP sót (mục 7).
+2. **Không phương pháp nào vừa 0 sót vừa hơn TF-IDF ở cả 3 cách chia.** Có 0 sót ở cả 3: `HOAC(DL_ens, TF-IDF)` (93,1%), `HOAC(@le0.5, TF-IDF)` (80,6%) và các biến thể lề 0,1–0,2. Nếu áp luật chọn lên chính tập giữ kín thì sẽ ra `HOAC(DL_ens, TF-IDF)`; nhưng đó là chọn sau khi xem kết quả, và trên dev phương pháp này sót 2 TP. Chúng tôi không thay kết quả chính bằng nó.
+3. **DL một seed không ổn định:** trung bình 95,1% (ngang TF-IDF 94,5%) nhưng sót TP ở 6/9 run, tổng 19 lượt; hơn TF-IDF ở chia5 (+10,8 điểm) nhưng kém ở chia4 (−7,6) và chia6 (−1,7).
+4. **Kết hợp DL với TF-IDF ổn định nhất về giảm FP** (98,0 ± 0,9% một seed; 98,1 ± 0,9% ensemble), sót trung bình 3–3,67 TP trên 915 (0,3–0,4%), nhưng mọi TP sót đều dồn ở một cách chia (chia5). Đây là lựa chọn hợp lý nếu chấp nhận một rủi ro nhỏ, nhưng không phải là đảm bảo recall 100%.
+5. **TF-IDF cũng không an toàn tuyệt đối:** sót 2 TP ở chia4 (nhãn v4), 8 TP trên 3 cách chia (nhãn v5).
+6. **TP bị sót vẫn là cùng một nhóm:** cả 12 TP khác nhau bị DL, `DL_ens`, các lề 0,5–0,2 và TF-IDF sót trên tập giữ kín nhãn v4 đều là file kiểm thử parser của batfish, đúng nhóm đã thấy ở mục 4.2. Nhãn v5 làm DL sót ít hơn (`DL_ens` 4 so với 7) nhưng không về 0.
+
+### 4.1 Cách chia gốc (giai đoạn phát triển, N2)
 
 **Cấu hình chính thức:** cửa sổ v2, HybridMIL với ettin-encoder-32m, giai đoạn 1 cố định, giai đoạn 2 chạy với **5 seed** (2026, 1, 2, 3, 4). Ngưỡng mỗi phương pháp là ngưỡng cao nhất giữ 100% TP trên val; mọi số đo là trên test. Hai benchmark có **cùng 12.000 incident** và chỉ khác quy tắc nhãn. Nguồn số liệu: `runs/n2_bang/BANG.md`.
 
@@ -149,22 +213,22 @@ B0–B4 không phụ thuộc seed của DL (một lần chạy). B4 chỉ chạy
 
 **Đọc kết quả:**
 1. **Chỉ nhìn regex thì gần như không lọc được gì.** B1 học trọng số trên vector 25 luật mà chỉ giảm 1,5–4,5% FP khi phải giữ 100% TP. Lý do là cùng một luật khớp ở cả TP lẫn FP; phải đọc nội dung mới phân biệt được.
-2. **Trên cách chia này, với nhãn v4, DL đơn lẻ là phương pháp tốt nhất:** 0 TP sót ở cả 5 seed, giảm 97,5 ± 1,5% FP, trong khi TF-IDF chỉ giảm 75,6%. Trên 1.736 FP của test, DL còn để lại 25–87 FP tuỳ seed (25 / 44 / 27 / 87 / 35), còn TF-IDF để lại 423. **Nhưng kết quả này không giữ được khi đổi cách chia dữ liệu** (mục 4.1): lợi thế của DL so với TF-IDF ở đây chủ yếu do ngưỡng của TF-IDF bị một TP val (`pub-010181`) kéo xuống.
+2. **Trên cách chia này, với nhãn v4, DL đơn lẻ là phương pháp tốt nhất:** 0 TP sót ở cả 5 seed, giảm 97,5 ± 1,5% FP, trong khi TF-IDF chỉ giảm 75,6%. Trên 1.736 FP của test, DL còn để lại 25–87 FP tuỳ seed (25 / 44 / 27 / 87 / 35), còn TF-IDF để lại 423. **Nhưng kết quả này không giữ được khi đổi cách chia dữ liệu** (mục 4.2): lợi thế của DL so với TF-IDF ở đây chủ yếu do ngưỡng của TF-IDF bị một TP val (`pub-010181`) kéo xuống.
 3. **Với nhãn v2, kết quả ngược lại:** DL đơn lẻ dao động mạnh (51–83%), còn DL + TF-IDF tốt nhất (96,7%). Ngưỡng của DL bị các file test parser kéo xuống, vì nhãn v2 coi chúng là TP chỉ vì dài ≥ 10 dòng. Nhãn v4 loại đúng nhóm này.
 4. **Kết hợp với TF-IDF có thể làm hại khi TF-IDF yếu.** Trên nhãn v4, seed 1, DL + TF-IDF sót TP `pub-011532` (file test có `neighbor 10.1.1.1`, dán sau tài liệu có lệnh mẫu). DL giữ được TP này (điểm 0,070, ngưỡng 0,008), nhưng TF-IDF chấm thấp (0,061) nên điểm trung bình rơi xuống dưới ngưỡng kết hợp.
-5. **Kết quả một lần chạy có nhiễu lớn** (độ lệch chuẩn từ ±1,5 đến ±12,4 điểm). Đây là lý do mọi kết luận chính đều dựa trên 5 seed.
+5. **Kết quả một lần chạy có nhiễu lớn** (độ lệch chuẩn từ ±1,5 đến ±12,4 điểm). Đây là lý do các kết luận dùng nhiều seed (5 seed ở đây; 3 cách chia × 3 seed ở kết quả chính, mục 4).
 6. **Công cụ có sẵn và LLM zero-shot không giải được bài toán ở recall 100%.** CredSweeper (B3, công cụ tìm bí mật trong mã nguồn của Samsung) không phát hiện gì ở 54,5% TP, vì bộ luật của nó không bao phủ cú pháp cấu hình thiết bị mạng; muốn giữ mọi TP thì phải giữ mọi incident (giảm FP 0%). LLM zero-shot (B4) bị đánh lừa bởi "hình dạng" bí mật trong SQL seed và template (89% và 71% bị chấm LEAK) và chấm gần 0 cho một TP val, nên ngưỡng recall 100% chỉ lọc được 9,8% FP mà vẫn sót 1 TP test. LLM cũng chậm hơn: đo lại trên GPU rảnh (200 incident test, batch 1), trung bình 351 ms và p95 742 ms mỗi incident **trên GPU**, so với 97 ms trung bình của HybridMIL **trên CPU** 4 luồng (mục 5.6). Chi tiết: mục 10.1, H9 và H10 của tài liệu chính.
-7. **Các con số của cách chia này không giữ nguyên trên cách chia khác** (mục 4.1): cần đọc Bảng 1–2 cùng với Bảng 1b.
+7. **Các con số của cách chia này không giữ nguyên trên cách chia khác** (mục 4.2): cần đọc Bảng 1–2 cùng với Bảng 1b.
 
-![Kết quả chính](docs/hinh/ket_qua_chinh.png)
+![Cách chia gốc, giai đoạn phát triển](docs/hinh/ket_qua_chia_goc.png)
 
-*Lưu ý: đây là kết quả trên benchmark tổng hợp (mục 7), không phải mức giảm FP khi vận hành thật.*
+*Lưu ý: đây là kết quả trên benchmark tổng hợp (mục 8), không phải mức giảm FP khi vận hành thật. Cách chia này là một tập dev; kết quả chính là mục 4 (tập giữ kín).*
 
-### 4.1 Kiểm tra trên cách chia dữ liệu mới (H1)
+### 4.2 Tập dev: ba cách chia mới (H1)
 
-**Vì sao cần.** Quy tắc nhãn v4 được chỉnh sau khi xem các TP bị sót, trong đó có TP của tập test (mục 7). Vì vậy test ở Bảng 1 không còn hoàn toàn "chưa thấy". Để kiểm tra, dựng lại benchmark với **3 cách chia mới** (`build_public_bench.py --muoi-chia chia1/2/3`: thêm "muối" vào khoá trước khi băm, nên mỗi file cấu hình và mỗi session rơi vào split khác). Cùng 12.000 incident sinh ra, cùng quy tắc nhãn; test mới chỉ chung với test cũ 5–12 file cấu hình công khai (mức trùng ngẫu nhiên). Không bật cờ thì dữ liệu giống hệt từng byte bản cũ. Mỗi cách chia × 2 quy tắc nhãn chạy 3 seed (2026, 1, 2): 18 run.
+**Vì sao cần.** Quy tắc nhãn v4 được chỉnh sau khi xem các TP bị sót, trong đó có TP của tập test (mục 8). Vì vậy test ở Bảng 1 không còn hoàn toàn "chưa thấy". Để kiểm tra, dựng lại benchmark với **3 cách chia mới** (`build_public_bench.py --muoi-chia chia1/2/3`: thêm "muối" vào khoá trước khi băm, nên mỗi file cấu hình và mỗi session rơi vào split khác). Cùng 12.000 incident sinh ra, cùng quy tắc nhãn; test mới chỉ chung với test cũ 5–12 file cấu hình công khai (mức trùng ngẫu nhiên). Không bật cờ thì dữ liệu giống hệt từng byte bản cũ. Mỗi cách chia × 2 quy tắc nhãn chạy 3 seed (2026, 1, 2): 18 run.
 
-**Bảng 1b. Ba cách chia mới, cấu hình chính thức.** Mỗi ô: TP sót theo seed 2026/1/2 / giảm FP % (TB ± ĐLC qua 3 seed). TF-IDF không phụ thuộc seed. Dòng "cũ" là 3 run cùng seed của Bảng 1–2. Nguồn: `runs/h1_bang/BANG.md`.
+**Bảng 1b. Tập dev: ba cách chia mới (chia1–3), cấu hình chính thức.** Mỗi ô: TP sót theo seed 2026/1/2 / giảm FP % (TB ± ĐLC qua 3 seed). TF-IDF không phụ thuộc seed. Dòng "cũ" là 3 run cùng seed của Bảng 1–2. Nguồn: `runs/h1_bang/BANG.md`.
 
 | Nhãn | Cách chia | Test TP / FP | TF-IDF (B2) | DL HybridMIL | DL + TF-IDF |
 |---|---|---|---|---|---|
@@ -190,11 +254,35 @@ Hiệu giảm FP DL − TF-IDF (bootstrap trên cùng mẫu test, trung bình 3 
 2. **TP bị sót gần như cùng một loại.** 11/12 TP mà DL sót (nhãn v4) là file test parser batfish, không có bí mật, chỉ có IP nội bộ kiểu `10.0.0.1`, nên v4 vẫn giữ là TP. Các file cùng loại mà không có IP RFC 1918 thì v4 đổi thành FP. Model phải tách hai nhóm gần như giống hệt nhau, và chỉ cần vài file như vậy rơi vào val/test là ngưỡng recall 100% thay đổi. Xem bằng mắt 10 TP có điểm DL thấp nhất ở mỗi cách chia (seed 2026): 27/30 là file cấu hình batfish; trừ `pub-006767` (điểm 3 dưới đây), mọi TP bị sót trong đó đều là file test thuộc loại trên.
 3. **Một TP không phương pháp nào thấy được.** Ở chia1, `pub-006767` (bảng kê thiết bị có mật khẩu) bị sót ở cả hai quy tắc nhãn: không luật nào khớp vào bảng kê, incident chỉ được tạo vì một luật khớp nhầm chuỗi `PASS:` trong log test dán kèm. Mọi cửa sổ đều nằm trong log test, nên bằng chứng không bao giờ tới được model. Đây là giới hạn của thiết kế "chỉ đọc cửa sổ quanh chuỗi khớp".
 4. **Với nhãn v2, không có phương pháp nào luôn tốt nhất.** DL + TF-IDF tốt nhất ở chia cũ và chia2, nhưng ở chia3 chỉ 49,8% (kém DL 57,9%). Giảm FP của mọi phương pháp dao động rất mạnh theo cách chia (TF-IDF 49–97%), vì ngưỡng recall 100% do vài TP val điểm thấp nhất quyết định.
-5. **Hệ quả:** một con số giảm FP trên một cách chia không đủ để so hai phương pháp ở ràng buộc recall 100%. Các kết luận ở mục 6 đã được sửa theo bảng này.
+5. **Hệ quả:** một con số giảm FP trên một cách chia không đủ để so hai phương pháp ở ràng buộc recall 100%. Đây là lý do của đợt chốt K0–K4: chọn phương pháp trên cả 4 tập dev (mục 4.3), rồi đo một lần trên tập giữ kín (mục 4).
+
+### 4.3 Tập dev: chọn phương pháp an toàn (K2, K3)
+
+Trên 4 tập dev (cách chia gốc và chia1–3; 3 seed 2026, 1, 2 mỗi tập) đã so 12 phương pháp ứng viên ở mục 4, rồi áp luật chọn viết trước. Nguồn: `runs/k2_bang_v4/BANG.md`, `runs/k3_bang_v5/BANG.md`.
+
+**Bảng K2. Tập dev, nhãn v4: tổng TP sót trên 4 tập dev / giảm FP trung bình (%).** Phương pháp một seed: TP sót trung bình qua 3 seed.
+
+| Phương pháp | Tổng TP sót | Giảm FP TB | Phương pháp | Tổng TP sót | Giảm FP TB |
+|---|---|---|---|---|---|
+| TF-IDF | 4 | 92,3 | DL_ens@le0.5 | 4 | 97,0 |
+| DL (1 seed) | 7,33 | 97,7 | DL_ens@le0.2 | 3 | 85,5 |
+| DL + TF-IDF (1 seed) | 11 | 97,1 | **DL_ens@le0.1 (được chọn)** | **0** | **68,8** |
+| DL_ens | 8 | 98,6 | HOAC(@le0.5, TF-IDF) | 1 | 90,8 |
+| DL_ens + TF-IDF | 9 | 98,2 | HOAC(@le0.2, TF-IDF) | 1 | 80,4 |
+| HOAC(DL_ens, TF-IDF) | 2 | 92,0 | HOAC(@le0.1, TF-IDF) | 0 | 65,9 |
+
+![Đổi giảm FP lấy an toàn: tập dev và tập giữ kín](docs/hinh/an_toan_nguong.png)
+
+- **Ensemble giảm dao động theo seed nhưng không hết sót TP:** trên cách chia gốc, DL một seed (5 seed) giảm FP 97,5 ± 1,5%, ensemble 3 seed (10 tổ hợp 3/5 seed) 98,2 ± 0,3%; tổng 4 tập dev vẫn sót 8 TP.
+- **Lưới an toàn HOAC** giảm TP sót xuống 2 với giảm FP 92,0%. **Lề α = 0,1** là phương pháp duy nhất (cùng biến thể HOAC của nó) có 0 sót trên cả 4 tập dev, nhưng giảm FP chỉ 68,8% và rất không đều (17,7% ở chia1 đến 97,4% ở chia2). Luật chọn chọn `DL_ens@le0.1`.
+- **Nhãn v5 (K3):** chỉ đổi 44–50 TP → FP mỗi benchmark (file kiểm thử batfish không có bí mật; xem bằng mắt 20/20 đúng định nghĩa). Trên dev, mọi phương pháp giảm FP 96,9–99,6%, nhưng không phương pháp nào 0 sót trên cả 4 tập (ít nhất 2 TP, `DL_ens@le0.1`, 97,3%); luật chọn cũng chọn `DL_ens@le0.1`. Nhãn v5 được định nghĩa **trước** khi chạy, chỉ dựa vào đường dẫn nguồn, không dựa vào điểm model.
+- Hình trên cho thấy điều K4 xác nhận: điểm được chọn nằm ở góc "0 sót, giảm FP thấp" trên dev, và trên tập giữ kín nó vẫn 0 sót nhưng giảm FP còn thấp hơn nhiều (68,8% → 32,9%).
 
 ---
 
 ## 5. Phân tích
+
+Các phân tích dưới đây làm trong giai đoạn phát triển, trên cách chia gốc hoặc các tập dev, trước đợt chốt K4. Chúng giải thích vì sao model và dữ liệu có hình dạng như hiện tại; con số chúng đưa ra không thay cho kết quả trên tập giữ kín (mục 4).
 
 ### 5.1 Lỗi cắt cửa sổ (C5)
 
@@ -278,7 +366,7 @@ Chỉ cần chấp nhận sót 1 TP, TF-IDF đã đạt 97,9%, kém DL 1 điểm
 - Sau khi sửa cửa sổ và nhãn, cả hai backbone đều không sót TP nào ở cả 3 seed. Backbone lớn **không** tốt hơn: mmBERT-base giảm FP thấp hơn ettin-32m ở **từng** seed (chênh −4,0; −2,2; −0,6 điểm).
 - Với mmBERT, kết hợp DL + TF-IDF ổn định hơn (0 sót ở cả 3 seed), nhưng vẫn thấp hơn DL ettin-32m một mình.
 - mmBERT-base lớn gấp khoảng 10 lần và chậm hơn nhiều: một run giai đoạn 2 chạy một mình trên GPU mất khoảng 43 phút cả huấn luyện lẫn đánh giá; hai run chạy cùng lúc làm tràn bộ nhớ GPU 16 GB. Ettin-encoder-32m vẫn là lựa chọn hợp lý.
-- Chỉ so trên cách chia gốc; chưa chạy mmBERT trên 3 cách chia mới (mục 4.1).
+- Chỉ so trên cách chia gốc; chưa chạy mmBERT trên 3 cách chia mới (mục 4.2).
 
 ### 5.4 Tổng quát hoá (C7, N5, H3)
 
@@ -319,7 +407,7 @@ TF-IDF không phụ thuộc seed. Ở nhãn v4, ngoài Juniper DL còn sót 1 TP
 - Với nhãn v4, DL không sót TP Juniper nào ở cả 3 seed, nhưng **giảm FP dao động rất mạnh** (22–97%). Ở seed 1, ngưỡng recall 100% bị một TP val (không phải Juniper) điểm rất thấp kéo xuống 0,0015.
 - **TF-IDF là phương pháp ổn định nhất trên hãng chưa thấy với nhãn v4** (0 sót, 97,6%). DL + TF-IDF ổn định về giảm FP (98,5–98,9%) nhưng sót đúng 1 TP Juniper ở mỗi seed.
 - **Huawei:** DL không sót TP Huawei nào và không bất ổn như Juniper (95,0–98,8%). Nhưng thiết lập này dễ hơn nhiều: TP Huawei gần như đều do bộ sinh tạo, định dạng khác hẳn mọi FP (điểm DL thấp nhất của TP Huawei là 0,9993). Vì vậy chưa thể kết luận độ bất ổn chỉ riêng Juniper.
-- Ở cả hai hãng, TP mà DL sót đều là file test batfish của **hãng đã thấy** (giống mục 4.1), không phải TP của hãng chưa thấy.
+- Ở cả hai hãng, TP mà DL sót đều là file test batfish của **hãng đã thấy** (giống mục 4.2), không phải TP của hãng chưa thấy.
 - Kết luận: với một hãng chưa có trong dữ liệu huấn luyện, chưa phương pháp nào vừa 0 sót vừa ổn định ở mọi thiết lập. TF-IDF ổn định nhất (0 sót ở cả hai hãng). Khi triển khai cho hãng mới, nên giữ TF-IDF làm lưới an toàn hoặc bổ sung dữ liệu của hãng đó.
 
 ### 5.5 Những gì không hiệu quả
@@ -343,7 +431,7 @@ Các thí nghiệm dưới đây chạy trên benchmark nhãn v2, cửa sổ cũ
 
 Không đạt tiêu chí (0 sót ở cả 3 seed và giảm FP tốt hơn), nên **không giữ**.
 
-Cả bốn thay đổi trong bảng trên và CredData đều không hết sót TP hoặc không cải thiện giảm FP. Các TP bị sót luôn là TP có nhãn đáng ngờ, hoặc TP bị mất bằng chứng do cách cắt cửa sổ. Vấn đề thứ hai được sửa bằng cửa sổ v2 (5.1); vấn đề thứ nhất chỉ được sửa một phần bằng nhãn v4 (2.4), vì nhóm file test batfish có IP nội bộ vẫn là điểm yếu (mục 4.1). Thêm FP khó còn làm ngưỡng tệ hơn, vì vấn đề nằm ở các TP điểm thấp chứ không ở FP.
+Cả bốn thay đổi trong bảng trên và CredData đều không hết sót TP hoặc không cải thiện giảm FP. Các TP bị sót luôn là TP có nhãn đáng ngờ, hoặc TP bị mất bằng chứng do cách cắt cửa sổ. Vấn đề thứ hai được sửa bằng cửa sổ v2 (5.1); vấn đề thứ nhất chỉ được sửa một phần bằng nhãn v4 (2.4), vì nhóm file test batfish có IP nội bộ vẫn là điểm yếu (mục 4.2). Thêm FP khó còn làm ngưỡng tệ hơn, vì vấn đề nằm ở các TP điểm thấp chứ không ở FP.
 
 Temperature scaling (C6) giảm sai số hiệu chỉnh ECE trên test khoảng 2–5 lần, nhưng không đổi thứ hạng điểm. Vì vậy nó không ảnh hưởng tiêu chí TP sót / giảm FP; chỉ giữ làm công cụ đo.
 
@@ -377,60 +465,78 @@ Model (ettin-encoder-32m, cửa sổ v2) xuất sang ONNX: điểm lệch tối 
 ## 6. Trả lời câu hỏi nghiên cứu
 
 **RQ1. Học trọng số trên các luật có tốt hơn cấu hình DLP mặc định không?**
-Có, nhưng ít và không ổn định nếu chỉ dùng vector luật. Ở ràng buộc recall 100%, B1 (hồi quy logistic trên 25 luật) chỉ giảm 4,5% FP (nhãn v4) và 1,5% FP (nhãn v2) so với B0 trên cách chia gốc; trên 3 cách chia mới là 35–61% (nhãn v4; sót 1 TP ở chia1) và 2–28% (nhãn v2). Lý do là gần như luật nào cũng khớp ở cả TP lẫn FP (mục 2.3). Muốn lọc được FP phải đọc nội dung quanh chuỗi khớp: B2 và DL giảm 75–99% FP (Bảng 1). Vector luật vẫn có ích khi là một đầu vào phụ của DL: bỏ nó thì DL sót 3 TP trên 3 seed (Bảng 3).
+Có, nhưng ít và không ổn định nếu chỉ dùng vector luật. Ở ràng buộc recall 100%, B1 (hồi quy logistic trên 25 luật) chỉ giảm 4,5% FP (nhãn v4) và 1,5% FP (nhãn v2) so với B0 trên cách chia gốc; trên 3 cách chia mới là 35–61% (nhãn v4; sót 1 TP ở chia1) và 2–28% (nhãn v2). Lý do là gần như luật nào cũng khớp ở cả TP lẫn FP (mục 2.3). Muốn lọc được FP phải đọc nội dung quanh chuỗi khớp: B2 và DL giảm 75–99% FP (Bảng 1), và trên tập giữ kín TF-IDF giảm 94,5%, DL 95,1% (Bảng K4a). Vector luật vẫn có ích khi là một đầu vào phụ của DL: bỏ nó thì DL sót 3 TP trên 3 seed (Bảng 3).
 
 **RQ2. Nhãn tự động (LLM) đáng tin đến đâu?**
 Mới trả lời được **một phần**, vì chưa có tập công khai nào có nhãn người cho bài toán này. Đã so nhãn của một LLM mã nguồn mở chạy cục bộ (Qwen2.5-7B-Instruct, zero-shot, nhãn = P(LEAK) ≥ 0,5) với **nhãn quy tắc v4** trên 1.947 incident test:
 - Đồng thuận thấp: **Cohen's κ = 0,156**. LLM gán LEAK cho 1.071 incident, trong đó 873 là FP theo quy tắc; gán BENIGN cho 13 TP.
 - Xem bằng mắt 20 ca bất đồng (ngẫu nhiên): **quy tắc đúng 14/20**. LLM sai ở cả 10 ca nó gán LEAK cho tài liệu có placeholder, template Jinja, SQL seed và fixture mã nguồn. Ở 10 ca LLM gán BENIGN cho TP, quy tắc đúng 4; **6 ca nhãn quy tắc đáng ngờ**, đều là file test parser batfish có IP nội bộ kiểu `10.0.0.1`, không có bí mật, mà nhãn v4 vẫn giữ là TP.
-- Kết luận tạm thời: LLM zero-shot **chưa** đủ tin cậy để thay nhãn quy tắc hay làm nhãn cho huấn luyện. Nhưng nó chỉ ra đúng nhóm nhãn yếu nhất của quy tắc v4, trùng với nhóm TP mà DL sót khi đổi cách chia dữ liệu (mục 4.1). So với nhãn người và thử few-shot/chưng cất vẫn là hướng phát triển (mục 8).
+- Kết luận tạm thời: LLM zero-shot **chưa** đủ tin cậy để thay nhãn quy tắc hay làm nhãn cho huấn luyện. Nhưng nó chỉ ra đúng nhóm nhãn yếu nhất của quy tắc v4, trùng với nhóm TP mà DL sót khi đổi cách chia dữ liệu (mục 4.2). So với nhãn người và thử few-shot/chưng cất vẫn là hướng phát triển (mục 9).
 
 **RQ3. Ngưỡng và ràng buộc an toàn; thành phần nào của model cần thiết?**
-- Ngưỡng recall 100% chọn trên val giữ được 100% TP trên test ở cả 5 seed của DL (nhãn v4) **trên cách chia gốc**, nhưng **không** trên 3 cách chia mới: DL sót 1–7 TP ở 8/9 run, TF-IDF sót ở 2/3 cách chia (Bảng 1b). Nghĩa là ngưỡng chọn trên val **không đảm bảo** recall 100% trên dữ liệu mới; nó chỉ đảm bảo khi TP khó nhất của test "dễ" hơn TP khó nhất của val. Khi triển khai cần thêm lề an toàn cho ngưỡng hoặc một lưới an toàn khác (chưa thử trong đề tài này). Nới recall mục tiêu xuống 99% hay 95% chỉ thêm 0,3–1,2 điểm giảm FP cho DL, nhưng sót 1–5 TP (Bảng 4).
-- Ablation (Bảng 3): giai đoạn 1, vector luật, nhánh max-pool và focal loss đều góp phần giữ các TP khó; bỏ bất kỳ thành phần nào cũng làm sót 1–5 TP trên 3 seed. Đặc trưng host không đóng góp đo được trên benchmark này.
-- Ngưỡng recall 100% rất nhạy: nó do một vài TP điểm thấp nhất trên val quyết định. Vì vậy cần nhiều seed (độ lệch chuẩn giảm FP ±0,6 đến ±12,4 điểm) và không nên dùng lượng tử hoá làm lệch điểm (mục 5.6).
+- **Ngưỡng recall 100% chọn trên val không đảm bảo 0 TP sót trên dữ liệu mới.** Trên cách chia gốc, DL giữ 100% TP ở cả 5 seed; nhưng trên 3 tập dev khác DL sót TP ở 8/9 run (Bảng 1b), và trên 3 tập giữ kín ở 6/9 run (Bảng K4a). TF-IDF cũng sót (2 TP trên tập giữ kín nhãn v4). Ngưỡng chỉ đảm bảo khi TP khó nhất của test "dễ" hơn TP khó nhất của val; với một nhóm TP ranh giới nhỏ (file kiểm thử batfish), điều đó thường không đúng.
+- **Ensemble 3 seed** giảm dao động theo seed (98,2 ± 0,3% so với 97,5 ± 1,5% trên cách chia gốc) nhưng không giảm TP sót: trên tập giữ kín `DL_ens` sót 7 TP, không cách chia nào 0 sót.
+- **Lưới an toàn HOẶC(DL_ens, TF-IDF)** là cách duy nhất vừa 0 sót ở cả 3 tập giữ kín vừa giữ giảm FP gần TF-IDF (93,1% so với 94,5%), nhưng trên dev nó sót 2 TP nên không được chọn; kết quả trên tập giữ kín của nó là quan sát sau, chưa được kiểm chứng độc lập.
+- **Lề ngưỡng nhân (α × điểm TP val thấp nhất) không dùng được:** phương pháp được chọn trước (`DL_ens@le0.1`) 0 sót trên tập giữ kín nhưng giảm FP chỉ 32,9% (0,0–97,8% tuỳ cách chia), vì điểm FP nằm sát 0 và lề phụ thuộc một TP val duy nhất (mục 4). Nới recall mục tiêu theo hướng ngược lại (99%, 95%) chỉ thêm 0,3–1,2 điểm giảm FP cho DL mà sót 1–5 TP (Bảng 4).
+- **Kết luận:** trên benchmark này, **muốn 0 TP sót trên dữ liệu chưa thấy thì phải bỏ phần lớn lợi ích lọc FP**; chấp nhận khoảng 0,3–0,4% TP sót thì DL + TF-IDF lọc khoảng 98% FP (Bảng K4a).
+- **Thành phần model** (ablation, Bảng 3, cách chia gốc): giai đoạn 1, vector luật, nhánh max-pool và focal loss đều góp phần giữ các TP khó; bỏ bất kỳ thành phần nào cũng làm sót 1–5 TP trên 3 seed. Đặc trưng host không đóng góp đo được. Các khác biệt này là 1–5 TP với 3 seed, chỉ là xu hướng. Không nên dùng lượng tử hoá làm lệch điểm (mục 5.6), vì ngưỡng rất nhạy.
 
 **RQ4. Deep learning có hơn ML cổ điển (TF-IDF ký tự + hồi quy logistic) không?**
-Nói thẳng: **trên benchmark này, DL không hơn TF-IDF một cách nhất quán.** Ở cách chia dữ liệu gốc với nhãn v4, DL hơn rõ (+21,9 điểm giảm FP, KTC 95%: 20,0–23,8). Nhưng kiểm tra trên 3 cách chia khác (mục 4.1) cho thấy lợi thế đó **không giữ được**: hai phương pháp ngang nhau (hiệu −3,4 đến +1,4 điểm), và DL còn sót TP ở 8/9 run. Chi tiết từng trường hợp:
-- *Nhãn v4, cách chia gốc:* DL 97,5 ± 1,5% so với TF-IDF 75,6%, 0 TP sót ở cả 5 seed. Chỉ cần chấp nhận sót 1 TP thì TF-IDF đạt 97,9%, gần bằng DL (98,9%) (Bảng 4).
-- *Nhãn v4, 3 cách chia mới (9 run):* DL 97,5 ± 2,7%, sót TP ở 8/9 run; TF-IDF 97,8 ± 0,2%, sót ở 2/3 cách chia (Bảng 1b). **Ngang nhau, không phương pháp nào giữ được 0 sót.**
-- *Nhãn v2:* trên cách chia gốc, DL kém TF-IDF 20,9 điểm và DL + TF-IDF tốt nhất (96,7 ± 4,7%, 0 sót). Trên 3 cách chia mới, DL hơn TF-IDF 3,2–18,8 điểm, còn DL + TF-IDF không phải lúc nào cũng tốt nhất (chia3: 49,8% so với DL 57,9%). Không có kết luận ổn định.
+Nói thẳng: **không, một cách tin cậy.** Trên tập test giữ kín (kết quả chính, Bảng K4a), DL một seed giảm FP 95,1 ± 4,9% so với TF-IDF 94,5 ± 5,1%, nhưng sót TP ở 6/9 run (TF-IDF: 1/3 cách chia); hiệu DL − TF-IDF đổi dấu theo cách chia (−7,6; +10,8; −1,7 điểm, mỗi khoảng tin cậy đều không chứa 0). Phương pháp DL được chọn trước (`DL_ens@le0.1`) kém TF-IDF 61,6 điểm. Chi tiết:
+- *Tập giữ kín, nhãn v4:* trung bình xác suất DL và TF-IDF (98,0 ± 0,9%; bản ensemble 98,1 ± 0,9%) giảm FP nhiều nhất và ổn định hơn từng phương pháp riêng, nhưng vẫn sót 3,67 TP trung bình; nó hơn TF-IDF rõ ở chia5 (+10,2 điểm), ngang ở chia4 và chia6 (−0,1; +0,5). **Phần có giá trị của DL là khi kết hợp với TF-IDF**, không phải thay TF-IDF.
+- *Tập giữ kín, nhãn v5:* DL và ensemble giảm FP 98,3–98,5% so với TF-IDF 95,8%, nhưng vẫn sót TP (DL_ens 4, TF-IDF 8); DL một seed − TF-IDF: −0,2; +8,3; −0,4 điểm. Với định nghĩa hẹp hơn, DL nhỉnh hơn nhưng không giải quyết được TP sót.
+- *Giai đoạn phát triển (tập dev):* trên cách chia gốc DL hơn TF-IDF 21,9 điểm (KTC 95%: 20,0–23,8), nhưng trên 3 cách chia khác thì ngang (−3,4 đến +1,4 điểm, Bảng 1b). Đây là ví dụ rõ về việc một cách chia có thể cho kết luận sai.
+- *Nhãn v2 (cũ):* thứ tự DL và TF-IDF đảo theo cách chia (mục 4.1–4.2); không có kết luận ổn định.
 - *Hãng chưa thấy (nhãn v4):* Juniper (5 seed): TF-IDF 0 sót, 97,6% ổn định; DL 78,9 ± 32,3%, một seed chỉ 22,1%. Huawei (3 seed, thiết lập dễ hơn): DL 97,5 ± 2,1%, TF-IDF 96,4%, cả hai không sót TP Huawei. **TF-IDF ổn định hơn.**
 - *So với công cụ có sẵn và LLM:* cả DL lẫn TF-IDF đều vượt xa CredSweeper (0% giảm FP) và LLM zero-shot (9,8%, sót 1 TP) ở ràng buộc recall 100% (Bảng 1). Đọc nội dung quanh chuỗi khớp bằng một model **học trên dữ liệu đúng miền** là yếu tố quyết định; DL hay ML cổ điển thì khác biệt nhỏ hơn nhiều so với độ dao động theo cách chia.
-- *Backbone:* backbone lớn hơn (mmBERT-base) không tốt hơn ettin-encoder-32m khi cửa sổ và nhãn đã đúng: cả hai 0 sót, nhưng mmBERT-base giảm FP thấp hơn ở cả 3 seed (95,9 ± 1,7% so với 98,2 ± 0,6%, mục 5.3).
-- Ngoài con số, DL có một lợi thế mà TF-IDF không có: **giải thích được** bằng cửa sổ quyết định và trọng số attention (ví dụ trong `docs/demo_shadow.md`). Chuyên viên thấy ngay đoạn nào làm model giữ cảnh báo.
-- Những thay đổi có tác dụng lớn nhất là **sửa dữ liệu** (cửa sổ v2, nhãn v4), không phải thay đổi model (mục 5.1, 5.5). Nhưng chính cách gán nhãn cũng quyết định "phương pháp nào thắng": đổi quy tắc nhãn hay đổi cách chia đều có thể đảo thứ tự DL và TF-IDF.
+- *Backbone:* backbone lớn hơn (mmBERT-base) không tốt hơn ettin-encoder-32m trên cách chia gốc: cả hai 0 sót, nhưng mmBERT-base giảm FP thấp hơn ở cả 3 seed (95,9 ± 1,7% so với 98,2 ± 0,6%, mục 5.3). Chưa đo trên tập giữ kín.
+- Ngoài con số, DL có một lợi thế mà TF-IDF không có: **giải thích được** bằng cửa sổ quyết định và trọng số attention (ví dụ trong `docs/demo_shadow.md`).
+- Những thay đổi có tác dụng lớn nhất là **sửa dữ liệu** (cửa sổ v2, nhãn), không phải thay đổi model (mục 5.1, 5.5).
 
 ---
 
-## 7. Hạn chế
+## 7. Bài học phương pháp
+
+Đề tài có hai lỗi phương pháp trong giai đoạn phát triển, và đợt chốt kết quả được thiết kế để sửa chúng. Chúng tôi coi đây là một đóng góp phương pháp luận, có ích cho bất kỳ bài toán nào có ràng buộc "không được sót".
+
+1. **Chỉnh nhãn sau khi xem test làm kết quả lạc quan.** Quy tắc nhãn v4 được viết sau khi xem các TP bị sót, có cả TP thuộc test (mục 8). Trên cách chia đó DL hơn TF-IDF 21,9 điểm; trên 3 cách chia khác, khoảng cách biến mất (mục 4.2). Cách xử lý: tách **tập dev** (mọi lựa chọn) và **tập giữ kín** (chỉ đo một lần), và mọi quy tắc nhãn mới (v5) phải viết trước khi chạy, chỉ dựa vào siêu dữ liệu nguồn, không dựa vào điểm model hay danh sách TP bị sót.
+2. **Ngưỡng recall 100% mong manh.** Ngưỡng do một vài TP val điểm thấp nhất quyết định, nên cùng một phương pháp có thể lọc 49% hay 97% FP tuỳ cách chia, và "0 sót trên test" ở một cách chia không nói lên nhiều. Cách xử lý: đánh giá trên nhiều cách chia × nhiều seed, báo số đơn vị có 0 sót (không chỉ trung bình), và bootstrap theo incident test với ngưỡng cố định.
+3. **Quy trình viết trước giúp báo kết quả âm một cách trung thực.** File `docs/quy_trinh_chot.md` (12 phương pháp, luật chọn, số liệu sẽ báo, cam kết chạy một lần) được commit và push trước mọi thí nghiệm của đợt chốt ([commit K0](https://github.com/andangiudayne/nexus/commit/19bc65aca4948ee998fc70e2580a5dbec8904fa5)); phương pháp được chọn được ghi bằng commit riêng trước khi chạm vào tập giữ kín. Khi kết quả xấu (32,9% so với 94,5%), không có chỗ để "chọn lại" mà không bị thấy.
+4. **Một luật chọn chỉ tối ưu số TP sót trên dev sẽ chọn phương pháp quá khớp với dev.** Lề α = 0,1 được chọn vì là lề duy nhất cho 0 sót trên 4 tập dev; nhưng "0 sót" đó một phần là do chọn trong 3 giá trị α trên chính dev, và giảm FP đã rất không đều (17,7–97,4%). Bài học cho lần sau: luật chọn nên ràng buộc thêm giảm FP **thấp nhất** qua các tập dev (không chỉ trung bình), và lề nên định nghĩa theo phân bố điểm (phân vị, thang logit) thay vì nhân trên xác suất.
+
+---
+
+## 8. Hạn chế
 
 - **Benchmark tổng hợp.** Incident được ghép từ nguồn công khai, chưa đo trên dữ liệu vận hành thật. Mức giảm FP trên benchmark **không phải** là mức giảm FP khi triển khai.
-- **Nhãn sinh theo quy tắc.** Qua bốn phiên bản quy tắc nhãn, mỗi lần sửa đều đổi kết quả rõ rệt. Nhãn v4 dựa vào heuristic nhận diện "tên mẫu", nên có thể nhầm một thiết bị thật đặt tên không có số.
-- **Nhãn v4 được thiết kế sau khi đã xem lỗi trên test.** Quy tắc v4 (và heuristic "tên mẫu") được chỉnh dựa trên các TP mà model sót, trong đó có TP thuộc tập test (`pub-001089`, `pub-005176`, `pub-008988`). **Đã kiểm tra trên 3 cách chia khác (mục 4.1): kết quả lạc quan thật.** Trên cách chia mới, DL sót TP ở 8/9 run và không còn hơn TF-IDF. Các TP bị sót gần như đều là file test batfish có IP nội bộ mà v4 vẫn giữ là TP; đây là điểm yếu cụ thể nhất của quy tắc v4 (cũng là nhóm mà LLM gán BENIGN ở RQ2). Quy tắc nhãn không được sửa thêm trong đợt kiểm tra này, để giữ ý nghĩa của phép kiểm tra.
-- **Kết quả phụ thuộc mạnh vào cách chia dữ liệu.** Ở ràng buộc recall 100%, giảm FP của cùng một phương pháp thay đổi rất lớn giữa các cách chia (TF-IDF nhãn v2: 49–97%), vì ngưỡng do vài TP val điểm thấp nhất quyết định. Mọi bảng trong báo cáo dùng một cách chia (trừ Bảng 1b) nên cần đọc cùng Bảng 1b.
+- **Nhãn sinh theo quy tắc.** Qua năm phiên bản quy tắc nhãn, mỗi lần sửa đều đổi kết quả rõ rệt. Nhãn v4 dựa vào heuristic nhận diện "tên mẫu", nên có thể nhầm một thiết bị thật đặt tên không có số.
+- **Nhãn v4 được thiết kế sau khi đã xem lỗi trên test.** Quy tắc v4 (và heuristic "tên mẫu") được chỉnh dựa trên các TP mà model sót, trong đó có TP thuộc tập test cách chia gốc (`pub-001089`, `pub-005176`, `pub-008988`). Vì vậy kết quả chính được đo lại trên tập giữ kín chưa từng dùng (mục 4); quy tắc nhãn không sửa thêm sau đó. Nhóm TP ranh giới (file kiểm thử batfish có IP nội bộ, không có bí mật) vẫn là nguồn của gần như mọi TP bị sót, ở cả dev lẫn tập giữ kín.
+- **Không có phương pháp nào vừa 0 sót vừa lọc FP tốt trên dữ liệu chưa thấy.** Phương pháp được chọn trước an toàn nhưng gần như vô dụng ở 2/3 cách chia giữ kín; phương pháp lọc FP tốt (DL + TF-IDF) sót khoảng 0,4% TP. Lưới an toàn HOẶC trông tốt trên tập giữ kín nhưng chưa được kiểm chứng độc lập.
+- **Tập giữ kín vẫn từ cùng bộ sinh và cùng nguồn.** Ba tập giữ kín chỉ khác cách chia (khác file cấu hình và session ở test), không khác nguồn hay phân bố sinh. Đây là kiểm tra trên dữ liệu chưa thấy *trong cùng benchmark*, không phải kiểm tra trên dữ liệu thật.
+- **Số cách chia và seed vẫn ít.** Tập giữ kín có 3 cách chia × 3 seed; ensemble chỉ có n = 3 đơn vị. Ngưỡng recall 100% do vài TP điểm thấp nhất quyết định, nên giảm FP dao động mạnh (0–98% với cùng phương pháp). Các khác biệt 1–5 TP giữa cấu hình chỉ là xu hướng.
 - **Model chỉ đọc cửa sổ quanh chuỗi khớp luật.** Nếu bí mật nằm ở chỗ không luật nào khớp (ví dụ bảng kê `password=…` trong `pub-006767`), model không thể thấy, dù incident vẫn được tạo nhờ một chuỗi khớp khác.
 - **Nội dung TP còn hẹp.** Phần lớn cấu hình công khai là file test hoặc lab; Huawei thật rất ít (22 file); bộ luật chưa có cú pháp Fortinet/MikroTik.
 - **Payload ngắn hơn thực tế.** Benchmark chính có payload trung vị 1.371 ký tự. Bản `--vo-dai` (trung vị 4.298, tối đa 404 KB) đã được chạy 3 seed và đo độ trễ (mục 5.6), nhưng bảng chính vẫn dùng payload ngắn.
 - **Giai đoạn 1 chỉ có dữ liệu mã nguồn.** Đã thử thêm Samsung CredData (54.795 dòng nhãn người) nhưng không cải thiện (mục 5.5). Chưa dùng SecretBench (cần tài khoản BigQuery). Chưa có nguồn công khai nào có nhãn người cho **cấu hình thiết bị mạng**.
-- **Số seed còn ít.** Bảng chính có 5 seed, Juniper 5 seed; ablation, mmBERT-base, Huawei, CredData và kiểm tra cách chia có 3 seed. Ngưỡng recall 100% do vài TP điểm thấp nhất trên val quyết định, nên giảm FP dao động mạnh giữa các seed (đến 22–97% trên hãng chưa thấy). Các khác biệt 1–5 TP giữa cấu hình chỉ là xu hướng.
-- **Hãng chưa thấy.** Khi Juniper không có trong dữ liệu huấn luyện, DL không ổn định (22–98% qua 5 seed, mục 5.4). Đã thử thêm Huawei: DL ổn định hơn, nhưng TP Huawei gần như đều do bộ sinh tạo (chỉ 6/329 là cấu hình thật), nên đây là phép thử dễ hơn và chưa đủ để kết luận cho hãng mới nói chung.
-- **Độ trễ** đã đo lại trên checkpoint chính thức N2 và trên payload dài đến 384 KB (mục 5.6), nhưng chỉ trên một loại CPU và khi máy đang chạy việc khác.
+- **Hãng chưa thấy.** Khi Juniper không có trong dữ liệu huấn luyện, DL không ổn định (22–98% qua 5 seed, mục 5.4). Huawei ổn định hơn nhưng TP Huawei gần như đều do bộ sinh tạo (chỉ 6/329 là cấu hình thật).
+- **Phân tích phụ chỉ làm trên dev.** Ablation, backbone, hãng chưa thấy và payload dài chỉ đo trên cách chia gốc hoặc tập dev, chưa đo lại trên tập giữ kín.
+- **Độ trễ** đã đo trên checkpoint chính thức và trên payload dài đến 384 KB (mục 5.6), nhưng chỉ trên một loại CPU và khi máy đang chạy việc khác.
 
 ---
 
-## 8. Hướng phát triển
+## 9. Hướng phát triển
 
-1. **Sửa điểm yếu cụ thể nhất của quy tắc nhãn v4** (mục 4.1): file test batfish có IP nội bộ nhưng không có bí mật hiện bị tách TP/FP chỉ theo IP. Cần định nghĩa lại nhóm này (ví dụ dựa vào nhãn người trên một mẫu nhỏ), rồi kiểm tra lại trên **nhiều cách chia** ngay từ đầu, không chỉnh quy tắc sau khi xem test.
-2. **Dữ liệu có nhãn người cho cấu hình thiết bị mạng.** CredData (đã thử) và SecretBench (cần BigQuery) là dữ liệu mã nguồn, không giúp cho TP khó của bài toán này.
-3. **RQ2, nhãn tự động bằng LLM:** đã đo κ giữa LLM zero-shot và nhãn quy tắc (0,156). Bước tiếp theo: gán nhãn người cho một mẫu nhỏ (vài trăm incident) để đo κ với cả quy tắc lẫn LLM, thử few-shot, rồi thử chưng cất (LLM gán nhãn mềm, HybridMIL chạy hằng ngày).
-4. **Dữ liệu vận hành thật có nhãn người** (ở nơi triển khai, không công khai): giai đoạn 3 tinh chỉnh và đo lại ngưỡng recall 100%.
-5. **Mở rộng bộ luật** cho Fortinet và MikroTik (đã có 94 file cấu hình công khai nhưng bộ luật chưa bắt được), và đọc thêm nội dung ngoài cửa sổ quanh chuỗi khớp (mục 4.1, `pub-006767`).
-6. **Lưới an toàn cho ngưỡng:** vì ngưỡng recall 100% chọn trên val không giữ được 0 sót trên cách chia khác, cần thử lề an toàn hoặc kết hợp "giữ nếu bất kỳ phương pháp nào giữ" (chưa thử).
+1. **Định nghĩa lại nhóm TP ranh giới bằng nhãn người.** Mọi TP bị sót ở tập giữ kín nhãn v4 là file kiểm thử batfish có IP nội bộ. Nhãn v5 (coi chúng là FP) là một lựa chọn; cần nhãn người trên một mẫu nhỏ để quyết định định nghĩa nào đúng với nghiệp vụ, rồi đo lại trên một tập giữ kín **mới** (chia7 trở đi), không dùng lại chia4–6.
+2. **Ngưỡng an toàn tốt hơn lề nhân:** lề theo phân vị của điểm FP val, lề trên thang logit, hoặc ngưỡng theo khoảng tin cậy của điểm TP thấp nhất; và luật chọn ràng buộc giảm FP thấp nhất qua các tập dev. Kiểm chứng `HOAC(DL_ens, TF-IDF)` (tốt trên tập giữ kín nhưng chọn sau) trên tập giữ kín mới.
+3. **Hai tầng thay cho một ngưỡng:** tự đóng các incident điểm rất thấp ở cả DL và TF-IDF, đưa vùng giữa cho người xem, để đổi "0 sót" lấy khối lượng công việc thay vì lấy giảm FP.
+4. **Dữ liệu có nhãn người cho cấu hình thiết bị mạng.** CredData (đã thử) và SecretBench (cần BigQuery) là dữ liệu mã nguồn, không giúp cho TP khó của bài toán này.
+5. **RQ2, nhãn tự động bằng LLM:** đã đo κ giữa LLM zero-shot và nhãn quy tắc (0,156). Bước tiếp theo: gán nhãn người cho một mẫu nhỏ (vài trăm incident) để đo κ với cả quy tắc lẫn LLM, thử few-shot, rồi thử chưng cất.
+6. **Dữ liệu vận hành thật có nhãn người** (ở nơi triển khai, không công khai): tinh chỉnh và đo lại ngưỡng; tập giữ kín ở đó nên tách theo thời gian.
+7. **Mở rộng bộ luật** cho Fortinet và MikroTik (đã có 94 file cấu hình công khai nhưng bộ luật chưa bắt được), và đọc thêm nội dung ngoài cửa sổ quanh chuỗi khớp (mục 4.2, `pub-006767`).
 
 ---
 
-## 9. Tài liệu tham khảo
+## 10. Tài liệu tham khảo
 
 1. S. K. Basak, L. Neil, B. Reaves, L. Williams, "SecretBench: A Dataset of Software Secrets," MSR 2023. arXiv:2303.06729.
 2. M. N. Rahman, S. Ahmed, Z. Wahab, S M Sohan, R. Shahriyar, "Secret Breach Detection in Source Code with Large Language Models," ESEM 2025, pp. 207–217. doi:10.1109/ESEM64174.2025.00021.
@@ -460,17 +566,18 @@ Nói thẳng: **trên benchmark này, DL không hơn TF-IDF một cách nhất q
 | Thành phần | Giá trị |
 |---|---|
 | Benchmark | `build_public_bench.py --n 12000` (`--pos 0.15`, seed dữ liệu 2026), `--cua-so-v2`, nhãn `--nhan-v4` (bảng chính) hoặc `--nhan-v2`; tối đa 8 cửa sổ, ±256 ký tự quanh chuỗi khớp |
-| Chia dữ liệu | theo nhóm nguồn (một file cấu hình / một session chỉ thuộc một split), khoảng 70/15/15; H1 đổi cách chia bằng `--muoi-chia chia1/2/3` |
+| Chia dữ liệu | theo nhóm nguồn (một file cấu hình / một session chỉ thuộc một split), khoảng 70/15/15; tập dev H1 đổi cách chia bằng `--muoi-chia chia1/2/3`; tập test giữ kín K4 dùng `--muoi-chia chia4/5/6` |
 | Backbone | ettin-encoder-32m (`jhu-clsp/ettin-encoder-32m`, `.safetensors`), 192 token mỗi cửa sổ |
 | Giai đoạn 1 | `aux_gd1_daydu` (Issue Reports 100.000, Prowl 150.000, egemma); 2.000 bước, batch 16, 1 cửa sổ/mẫu, val giới hạn 2.000 mẫu |
 | Giai đoạn 2 | 3 epoch, batch 8 incident × tích luỹ 2, đánh giá val mỗi 200 bước, giữ checkpoint PR-AUC val cao nhất |
 | Tối ưu | AdamW, lr encoder 3·10⁻⁵, lr đầu phân loại 10⁻³, weight decay 0,01, warmup tuyến tính 6% rồi giảm tuyến tính về 0, cắt gradient 1,0 |
 | Loss | focal BCE (γ = 1), `pos_weight` = √(FP/TP) trên train, loss phụ trên cửa sổ điểm cao nhất (trọng số 0,3), window dropout 0,1 |
 | Pooling | gated attention ⊕ max-pool; thêm MLP(vector 25 luật + luật nhiễu) và embedding host đích |
-| Seed giai đoạn 2 | 2026, 1, 2, 3, 4 (bảng chính); 2026, 1, 2 (ablation, mmBERT-base, H1, H3, H4, H11) |
+| Seed giai đoạn 2 | 2026, 1, 2, 3, 4 (bảng chính); 2026, 1, 2 (ablation, mmBERT-base, H1, H3, H4, H11, K2–K4) |
 | Ngưỡng | cao nhất vẫn giữ 100% TP trên val (`metrics.thr_for_recall`, lề 10⁻⁶); không chọn lại trên test |
 | B2 TF-IDF | `TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), min_df=2, max_features=200000, sublinear_tf=True)` + `LogisticRegression(class_weight="balanced", C=4, max_iter=3000)` trên nội dung các cửa sổ |
 | DL + TF-IDF | trung bình xác suất của DL và B2; không học thêm tham số trên val |
+| Phương pháp chốt (K4) | `DL_ens@le0.1`: trung bình xác suất DL của seed 2026, 1, 2; ngưỡng = 0,1 × điểm `DL_ens` thấp nhất của TP val |
 
 ## Phụ lục B. Lệnh tái lập
 
@@ -491,6 +598,21 @@ foreach ($s in 2026, 1, 2, 3, 4) {
         --test $B\test.jsonl --out runs\n2_v4_cs2_s$s\danh_gia --ket-hop
 }
 & $PY -X utf8 code\bang_nhieu_seed.py --out runs\n2_bang --nhom "Nhãn v4=runs\n2_v4_cs2_s2026,runs\n2_v4_cs2_s1,runs\n2_v4_cs2_s2,runs\n2_v4_cs2_s3,runs\n2_v4_cs2_s4"
+```
+
+Tập test giữ kín và bảng K4 (mục 4), cho mỗi `k` trong 4, 5, 6 (thay `v4` bằng `v5` và thêm `--nhan-v5` cho nhãn v5):
+
+```powershell
+& $PY -I -X utf8 code\build_public_bench.py --n 12000 --nhan-v4 --cua-so-v2 --muoi-chia chia$k --out data\processed\k1_v4_chia$k
+# huấn luyện + evaluate.py --ket-hop như trên, 3 seed (2026, 1, 2) → runs\k4_v4_chia${k}_s<seed>
+& $PY -X utf8 code\ket_hop_nang_cao.py cham --bench data\processed\k1_v4_chia$k --giu-kin-k4 `
+      --runs k4_v4_chia${k}_s2026 k4_v4_chia${k}_s1 k4_v4_chia${k}_s2
+```
+
+```powershell
+& $PY -X utf8 code\ket_hop_nang_cao.py tinh --out runs\k4_bang_v4 --boot-pp "DL_ens@le0.1" --da-dang-ky "DL_ens@le0.1" `
+      --nhom "chia4=k4_v4_chia4_s2026,k4_v4_chia4_s1,k4_v4_chia4_s2" --nhom "chia5=..." --nhom "chia6=..."
+& $PY -X utf8 code\ve_hinh.py
 ```
 
 Kết quả có thể lệch nhẹ giữa các máy do phép toán GPU không tất định; vì vậy bảng chính dùng nhiều seed.
