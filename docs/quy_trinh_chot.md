@@ -108,6 +108,16 @@ lại sự cố ở mục 8.
 Ghi chú: phương pháp này đổi giảm FP lấy an toàn (trên dev giảm FP 17,7–97,4%, thấp hơn TF-IDF trung bình 92,3%).
 Luật chọn được giữ nguyên như đã viết; K4 sẽ báo mọi phương pháp, không chỉ phương pháp này.
 
+### 7.2 Nhãn v5 (sau K3, commit `1fe538d`, trước K4)
+
+Áp luật mục 4 trên 4 tập dev nhãn v5 (`runs/k3_bang_v5/BANG.md`):
+- Tổng TP sót nhỏ nhất = **2**, đạt bởi `DL_ens@le0.1` (giảm FP TB 97,3%) và `HOAC(DL_ens@le0.1,TFIDF)` (96,9%).
+- Giảm FP TB cao nhất: **`DL_ens@le0.1`**.
+
+**Phương pháp được chọn cho nhãn v5: `DL_ens@le0.1`.**
+
+Kết quả chính của K4 là nhãn v4 (định nghĩa đã dùng suốt đề tài); nhãn v5 báo song song, không thay thế.
+
 ## 8. Nhật ký thực hiện
 
 (Ghi sự cố, chạy lại do lỗi kỹ thuật, và link commit.)
