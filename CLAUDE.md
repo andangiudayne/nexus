@@ -2,7 +2,7 @@
 
 Đề tài nghiên cứu sinh viên **NEXUS 2026**: phân loại cảnh báo DLP thật/giả (TP/FP) bằng model HybridMIL. Tài liệu chính: `TIEN_DO_VA_HUONG_PHAT_TRIEN.md` (dữ liệu, regex, kiến trúc, tiến độ, lộ trình). Hướng dẫn cài và chạy trên máy mới: `HUONG_DAN_MAY_MOI.md`. Người dùng nói tiếng Việt; trả lời bằng tiếng Việt.
 
-> **Ưu tiên hiện tại (hạn nộp 17/12/2026):** `NUOC_RUT_17_12.md` (N1–N8) và `HOAN_THIEN_12_12.md` (H1–H12) đã xong. `CHOT_KET_QUA_13_12.md` (K0–K7, vòng 1) đã xong. Giờ làm theo [VONG2_11_12.md](VONG2_11_12.md) (V0–V6): vòng 2 với luật chọn có mức sàn, đo trên tập giữ kín mới chia7–9.
+> **Ưu tiên hiện tại (hạn nộp 17/12/2026):** `NUOC_RUT_17_12.md` (N1–N8) và `HOAN_THIEN_12_12.md` (H1–H12) đã xong. `CHOT_KET_QUA_13_12.md` (K0–K7, vòng 1) đã xong. Giờ làm theo [VONG2_11_12.md](VONG2_11_12.md) (V0–V7): vòng 2, kiểm chứng lý thuyết conformal về TP sót, luật chọn có mức sàn, đo trên tập giữ kín mới chia7–9.
 >
 > **Trên máy mới:** khi người dùng bảo "làm", hãy đọc và làm theo [VIEC_CHO_CLAUDE.md](VIEC_CHO_CLAUDE.md) từ phần 0 đến hết. File đó gồm cài môi trường, chạy mốc, mở rộng dữ liệu và hoàn thiện model.
 
