@@ -450,6 +450,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 **Tuần 5, phần 3 (09–12/12/2026): Vòng 2 (`VONG2_11_12.md`): vì sao "0 TP sót" không đảm bảo được, và tập giữ kín mới chia7–9.** Kết quả chi tiết ở mục 10.1, phần V.
 - **V0 (quy trình vòng 2 viết trước):** `docs/quy_trinh_vong2.md`, commit và push ngày 09/12 trước mọi thí nghiệm vòng 2: tập chọn (cũ, chia1–6) và tập giữ kín mới (chia7–9, tên `vong2_…`), 12 phương pháp như vòng 1, luật chọn mới có mức sàn F_min ≥ 80%, đoạn minh bạch về người viết luật (đã xem kết quả 7 tập chọn), cam kết V4 chạy một lần. Ngoại lệ duy nhất với chia7–9 trước V4: được đếm số TP val/test.
 - **V1 (kiểm chứng conformal trên 7 tập chọn, không huấn luyện):** thêm `code/conformal.py` (đọc điểm đã lưu ở `runs/k2_diem/`). Công thức E[K] = m/(n+1), P(K=0) = n/(n+m) đúng khi kiểm bằng mô phỏng thứ hạng và hoán vị theo từng TP (Σ 7,19 so với 7,20). Nhãn v4: TF-IDF sót 6 TP so với kỳ vọng 7,2 (khớp); các phương pháp DL sót 12–15 (1,7–2,1 lần); `DL_ens` 0/7 tập 0 sót (p = 0,008). Nhãn v5: TF-IDF **cũng vượt** (14 so với 7,2; p = 0,07), DL 11–12,3. Hoán vị theo nhóm nguồn nâng kỳ vọng lên 8,6–9,9. 87–100% TP bị sót là file kiểm thử batfish (chỉ 9–11% TP test). Dự đoán "TF-IDF khớp, DL vượt do chọn checkpoint" chỉ đúng với v4. Recall 99% với độ tin cậy 0,9 không bảo đảm được ở 3/7 (v4) và 5/7 (v5) tập; recall 98% cho phép 1 TP val dưới ngưỡng. Hình `docs/hinh/conformal.png`.
+- **V2 (dựng chia7–9 và chọn phương pháp vòng 2):** thêm chốt chặn `--giu-kin-vong2` (thử trước khi dựng: chặn đúng, trước khi nạp model hay đọc file) và lệnh `ket_hop_nang_cao.py chon2`. Dựng `vong2_{v4,v5}_chia{7,8,9}` (test 1.886 / 1.859 / 1.684 incident; 0 file cấu hình rò rỉ train/val ↔ test). Luật vòng 2 chọn **`DL_ens+TFIDF`** cho v4 (S 12, F 98,2%, F_min 96,9%; TF-IDF và mọi HOẶC bị loại vì 75,6% ở cách chia cũ) và **`DL_ens@le0.5`** cho v5 (S 5, F 98,2%), khớp dự kiến. Hình `docs/hinh/chon_vong2.png`, `chon_vong2_v5.png`.
 
 ---
 
@@ -1320,6 +1321,37 @@ p = P(ΣK ≥ đo) một phía, giả định 7 tập độc lập (thực tế 
 | v5 | DL_ens+TFIDF | 12 / 98,9% | 16 / 99,4% | 6/7 |
 
 (Tổng TP test qua 7 tập: 1.988 ở v4, 1.944 ở v5.) Đổi mục tiêu từ "0 sót" sang "recall ≥ 98% với độ tin cậy 0,9" cho phép lọc thêm 0,5–4,5 điểm FP, và nói rõ mức rủi ro thay vì hứa 0 sót. Hai tập không đạt 98% (chia2 v4 với `DL_ens+TFIDF` sót 9/261; chia1 v5 với `DL_ens`, `DL_ens+TFIDF` sót 6/295) nằm trong 10% thất bại cho phép, nhưng tần suất 1–2/7 hơi cao, phù hợp với tương quan cụm ở trên.
+
+**V2. Dựng tập giữ kín vòng 2 và chọn phương pháp** (`ket_hop_nang_cao.py chon2`, bảng `runs/v2_chon_{v4,v5}/BANG.md`, hình `docs/hinh/chon_vong2.png`, `chon_vong2_v5.png`)
+
+Chốt chặn `--giu-kin-vong2` được thêm và thử trước khi dựng dữ liệu (chi tiết ở nhật ký của `docs/quy_trinh_vong2.md`). Tập giữ kín (`code/k1_kiem_tra_giu_kin.py`, chỉ đọc kích thước và trường `group`):
+
+| Tập giữ kín | train | val | test | file cfg trong test | chung với test cũ / chia1 / chia2 / chia3 / chia4 / chia5 / chia6 | cfg ở cả train/val và test |
+|---|---|---|---|---|---|---|
+| chia7 | 8.038 | 2.076 | 1.886 | 78 | 9 / 18 / 12 / 8 / 9 / 13 / 14 | 0 |
+| chia8 | 8.214 | 1.927 | 1.859 | 86 | 13 / 16 / 14 / 12 / 12 / 15 / 12 | 0 |
+| chia9 | 8.360 | 1.956 | 1.684 | 88 | 6 / 13 / 13 / 10 / 16 / 17 / 18 | 0 |
+
+Số TP val / test (ngoại lệ cho phép, dùng cho V3): v4 chia7 269 / 324, chia8 318 / 278, chia9 292 / 260; v5 260 / 319, 311 / 272, 283 / 254.
+
+Luật vòng 2 trên 7 tập chọn (giảm FP %; S = tổng TP sót, một seed lấy TB 3 seed):
+
+| # | Phương pháp | v4: S / F / F_min | v4: bị loại ở bước | v5: S / F / F_min | v5: bị loại ở bước |
+|---|---|---|---|---|---|
+| 1 | TFIDF | 6 / 93,3 / 75,6 | 1 | 14 / 97,1 / 91,2 | 2 |
+| 2 | DL | 13,67 / 96,6 / 90,7 | 2 | 12,33 / 98,9 / 97,6 | 2 |
+| 3 | DL+TFIDF | 14,67 / 97,5 / 93,0 | 2 | 11,33 / 98,6 / 97,9 | 2 |
+| 4 | DL_ens | 15 / 97,9 / 94,6 | 2 | 11 / 99,2 / 97,2 | 2 |
+| 5 | DL_ens+TFIDF | **12 / 98,2 / 96,9** | **chọn** | 12 / 98,9 / 97,9 | 2 |
+| 6 | HOAC(DL_ens,TFIDF) | 2 / 92,5 / 75,6 | 1 | 6 / 96,9 / 91,2 | 2 |
+| 7 | DL_ens@le0.5 | 6 / 91,6 / 64,4 | 1 | **5 / 98,2 / 93,1** | **chọn** |
+| 8 | DL_ens@le0.2 | 4 / 66,9 / 4,1 | 1 | 4 / 94,8 / 76,5 | 1 |
+| 9 | DL_ens@le0.1 | 0 / 53,4 / 0,0 | 1 | 2 / 86,5 / 45,4 | 1 |
+| 10 | HOAC(DL_ens@le0.5,TFIDF) | 1 / 86,5 / 64,4 | 1 | 5 / 96,3 / 91,2 | 3 |
+| 11 | HOAC(DL_ens@le0.2,TFIDF) | 1 / 62,6 / 4,1 | 1 | 4 / 93,4 / 76,5 | 1 |
+| 12 | HOAC(DL_ens@le0.1,TFIDF) | 0 / 50,5 / 0,0 | 1 | 2 / 85,7 / 45,4 | 1 |
+
+Phương pháp được chọn: **v4 `DL_ens+TFIDF`**, **v5 `DL_ens@le0.5`**, khớp dự kiến đã ghi ở mục 5 của quy trình (viết sau khi xem kết quả 7 tập chọn, nên bước chọn chủ yếu là mô tả). Ở v4, mức sàn loại cả TF-IDF vì một tập (cách chia cũ) chỉ giảm 75,6% FP.
 
 ### 10.2 Bài học
 

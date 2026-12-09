@@ -14,6 +14,7 @@ Hai bước:
         --them "cu=n2_v4_cs2_s3,n2_v4_cs2_s4" --nhom "chia1=h1_v4_chia1_s2026,h1_v4_chia1_s1,h1_v4_chia1_s2" ... --out runs\\k2_bang_v4
 
 Tập giữ kín (benchmark tên bắt đầu bằng k1_) chỉ được chấm khi có cờ --giu-kin-k4 (chỉ dùng ở K4).
+Tập giữ kín vòng 2 (tên bắt đầu bằng vong2_) chỉ được chấm khi có cờ --giu-kin-vong2 (chỉ dùng ở V4).
 """
 import argparse
 import csv
@@ -54,6 +55,12 @@ def tfidf_diem(bench):
 
 
 def cham(a):
+    # chốt chặn tập giữ kín: kiểm tra TRƯỚC mọi import nặng, nạp model hay đọc file
+    ten_bench = Path(a.bench).name
+    if ten_bench.startswith("k1_") and not a.giu_kin_k4:
+        sys.exit("[!] Tập giữ kín: chỉ chấm ở K4 (thêm --giu-kin-k4).")
+    if ten_bench.startswith("vong2_") and not a.giu_kin_vong2:
+        sys.exit("[!] Tập giữ kín vòng 2 (vong2_…): chỉ chấm ở V4 (thêm --giu-kin-vong2).")
     import torch
     from torch.utils.data import DataLoader
     import metrics as M
@@ -61,8 +68,6 @@ def cham(a):
     from evaluate import load_model, yhard
     from train import load_rows, predict
     bench = Path(a.bench)
-    if bench.name.startswith("k1_") and not a.giu_kin_k4:
-        sys.exit("[!] Tập giữ kín: chỉ chấm ở K4 (thêm --giu-kin-k4).")
     tf = tfidf_diem(bench)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     va, te = load_rows(str(bench / "val.jsonl")), load_rows(str(bench / "test.jsonl"))
@@ -399,6 +404,98 @@ def ve_hinh(tong, duoc_chon, path, tieu_de):
     print(f"[i] hình: {path}")
 
 
+# ------------------------------------------------------------------ (V2) luật chọn vòng 2
+SAN_FP = 80.0
+
+
+def chon2(a):
+    """Luật chọn vòng 2 (docs/quy_trinh_vong2.md mục 4), áp trên các tập chọn bằng điểm có sẵn (không huấn luyện):
+    S = tổng TP sót (một seed: TB 3 seed mỗi tập), F = giảm FP TB qua tập, F_min = giảm FP nhỏ nhất qua tập (một seed:
+    TB 3 seed mỗi tập trước). 1) loại F_min < 80%; 2) giữ S nhỏ nhất; 3) F cao nhất, chênh < 0,05 điểm thì số # nhỏ hơn;
+    4) loại hết thì chọn TFIDF."""
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    bang = {}
+    for g in a.nhom:
+        ten, rr = g.split("=", 1)
+        runs = [r for r in rr.split(",") if r]
+        if any(r.startswith("vong2_") for r in runs):
+            sys.exit("[!] chon2 chỉ áp trên tập chọn; không dùng run vong2_.")
+        yt, pp, _, _ = phuong_phap_nhom(runs)
+        bang[ten] = {p: {"TP_sot_TB": float(np.mean([do(gi, yt)["TP_sot"] for gi in pp[p]])),
+                         "giam_FP_TB": float(np.mean([do(gi, yt)["giam_FP"] for gi in pp[p]])),
+                         "TP_sot": [do(gi, yt)["TP_sot"] for gi in pp[p]]} for p in THU_TU}
+    tens = list(bang)
+    tong = {}
+    for i, p in enumerate(THU_TU, 1):
+        f = [bang[t][p]["giam_FP_TB"] for t in tens]
+        tong[p] = {"so": i, "S": float(sum(bang[t][p]["TP_sot_TB"] for t in tens)), "F": float(np.mean(f)),
+                   "F_min": float(np.min(f)), "tap_F_min": tens[int(np.argmin(f))]}
+    con = [p for p in THU_TU if tong[p]["F_min"] >= SAN_FP]
+    for p in THU_TU:
+        tong[p]["loai_o_buoc"] = 1 if p not in con else None
+    if not con:
+        chon_ = "TFIDF"
+        ghi = "không phương pháp nào qua mức sàn"
+    else:
+        smin = min(tong[p]["S"] for p in con)
+        con2 = [p for p in con if abs(tong[p]["S"] - smin) < 1e-9]
+        for p in con:
+            if p not in con2:
+                tong[p]["loai_o_buoc"] = 2
+        fmax = max(tong[p]["F"] for p in con2)
+        hoa = [p for p in con2 if fmax - tong[p]["F"] < 0.05]
+        chon_ = hoa[0]    # THU_TU theo số #, nên phần tử đầu có số # nhỏ nhất
+        for p in con2:
+            if p != chon_:
+                tong[p]["loai_o_buoc"] = 3
+        ghi = (f"qua mức sàn: {', '.join(con)}; S nhỏ nhất = {smin:.2f}: {', '.join(con2)}; "
+               f"F cao nhất: {chon_} ({tong[chon_]['F']:.2f}%)" + (f"; hoà (< 0,05 điểm) với {', '.join(hoa[1:])}, chọn số # nhỏ hơn" if len(hoa) > 1 else ""))
+    kq = {"tap": tens, "bang": bang, "tong": tong, "duoc_chon": chon_, "ghi": ghi, "du_kien": a.du_kien}
+    (out / "ket_qua.json").write_text(json.dumps(kq, ensure_ascii=False, indent=2), encoding="utf-8")
+    L = [f"# {a.tieu_de}", "", f"Tập chọn: {', '.join(tens)}. Ô: TP sót (một seed: từng seed) / giảm FP % (một seed: TB 3 seed).", "",
+         "| # | Phương pháp | " + " | ".join(tens) + " | **S** | **F** | **F_min** (tập) | Bị loại ở bước |", "|---" * (len(tens) + 6) + "|"]
+    for p in THU_TU:
+        t = tong[p]
+        o = [f"{'/'.join(map(str, bang[x][p]['TP_sot']))} / {bang[x][p]['giam_FP_TB']:.1f}" for x in tens]
+        nm = f"**{p}** ⟵ chọn" if p == chon_ else p
+        lo = {1: "1 (F_min < 80%)", 2: "2 (S lớn hơn)", 3: "3 (F thấp hơn)", None: "—"}[t["loai_o_buoc"]]
+        L.append(f"| {t['so']} | {nm} | " + " | ".join(o) + f" | {t['S']:.2f} | {t['F']:.2f} | {t['F_min']:.1f} ({t['tap_F_min']}) | {lo} |")
+    L += ["", f"**Kết quả luật vòng 2:** {ghi}.", "", f"**Phương pháp được chọn: `{chon_}`.**"]
+    if a.du_kien:
+        L.append("")
+        L.append(f"Dự kiến ở mục 5 của quy trình: `{a.du_kien}` → " + ("**khớp**." if a.du_kien == chon_ else "**khác**; dùng phương pháp tính ra (xem lý do chênh)."))
+    (out / "BANG.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    if a.hinh:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(9.6, 5.4), dpi=150)
+        for p in THU_TU:
+            x, y = tong[p]["F_min"], tong[p]["S"]
+            c = "#7f7f7f" if p == "TFIDF" else ("#d62728" if p.startswith("HOAC") else ("#1f77b4" if p in MOT_SEED else "#2ca02c"))
+            ax.scatter(x, y, s=150 if p == chon_ else 45, c=c, marker="*" if p == chon_ else "o",
+                       edgecolors="k" if p == chon_ else "none", zorder=3)
+            # HOẶC ghi dưới điểm, còn lại ghi trên, để các điểm trùng / sát nhau không chồng chữ
+            ax.annotate(f"#{tong[p]['so']}", (x, y), textcoords="offset points",
+                        xytext=(5, -11) if p.startswith("HOAC") else ((-20, 4) if p in MOT_SEED else (5, 4)), fontsize=8,
+                        fontweight="bold" if p == chon_ else "normal")
+        chu = "\n".join(f"#{tong[p]['so']} {p}" + ("  ⟵ chọn" if p == chon_ else "") +
+                         f"   (S {tong[p]['S']:.1f}; F_min {tong[p]['F_min']:.1f})" for p in THU_TU)
+        ax.text(1.02, 0.5, chu, transform=ax.transAxes, fontsize=7, va="center", ha="left", family="DejaVu Sans")
+        ax.axvline(SAN_FP, color="k", ls="--", lw=1)
+        ax.text(SAN_FP - 1, ax.get_ylim()[1] * 0.97, "mức sàn 80%", ha="right", va="top", fontsize=8)
+        ax.set_xlabel("F_min: giảm FP nhỏ nhất qua 7 tập chọn (%)")
+        ax.set_ylabel("S: tổng TP sót trên 7 tập chọn\n(DL, DL+TFIDF: TB 3 seed)")
+        ax.set_title(a.tieu_de, fontsize=10)
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        Path(a.hinh).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(a.hinh)
+        print(f"[i] hình: {a.hinh}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="lenh", required=True)
@@ -407,6 +504,7 @@ def main():
     c.add_argument("--runs", nargs="+", required=True)
     c.add_argument("--lam-lai", action="store_true")
     c.add_argument("--giu-kin-k4", action="store_true", help="cho phép chấm tập giữ kín (chỉ ở K4)")
+    c.add_argument("--giu-kin-vong2", action="store_true", help="cho phép chấm tập giữ kín vòng 2 vong2_… (chỉ ở V4)")
     t = sub.add_parser("tinh")
     t.add_argument("--nhom", action="append", required=True, help='"tên=run_s2026,run_s1,run_s2" (3 seed của ensemble)')
     t.add_argument("--them", action="append", help='"tên=run_s3,run_s4": seed thêm, chỉ báo cáo thêm')
@@ -418,8 +516,14 @@ def main():
     t.add_argument("--seed", type=int, default=12345)
     t.add_argument("--da-dang-ky", default=None,
                    help="(K4) phương pháp đã đăng ký trước; đánh dấu nó thay cho kết quả luật áp trên chính tập này")
+    c2 = sub.add_parser("chon2", help="(V2) luật chọn vòng 2 có mức sàn F_min >= 80%%")
+    c2.add_argument("--nhom", action="append", required=True)
+    c2.add_argument("--out", required=True)
+    c2.add_argument("--tieu-de", default="V2: luật chọn vòng 2")
+    c2.add_argument("--hinh", default=None)
+    c2.add_argument("--du-kien", default=None, help="phương pháp dự kiến ở mục 5 của quy trình (chỉ để đối chiếu)")
     a = ap.parse_args()
-    cham(a) if a.lenh == "cham" else tinh(a)
+    {"cham": cham, "tinh": tinh, "chon2": chon2}[a.lenh](a)
 
 
 if __name__ == "__main__":

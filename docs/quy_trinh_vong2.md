@@ -99,6 +99,37 @@ V4 chạy **một lần** với đúng cấu hình và phương pháp đã ghi. 
 xem kết quả V4. Nếu có lỗi kỹ thuật (crash, hết bộ nhớ, mất điện) thì được chạy lại **đúng cấu hình đó**, và ghi lại sự
 cố ở mục 9.
 
+## Phương pháp được chọn (V2, ghi trước V3 và trước khi huấn luyện bất kỳ run nào trên chia7–9)
+
+Áp luật mục 4 trên 7 tập chọn bằng điểm đã có ở `runs/k2_diem/` (không huấn luyện gì):
+`ket_hop_nang_cao.py chon2` → `runs/v2_chon_v4/BANG.md`, `runs/v2_chon_v5/BANG.md`; hình `docs/hinh/chon_vong2.png`
+(v4) và `docs/hinh/chon_vong2_v5.png` (v5).
+
+**Nhãn v4:** bước 1 loại 8 phương pháp có F_min < 80%: `TFIDF` và `HOAC(DL_ens,TFIDF)` (75,6% ở cách chia cũ), mọi
+phương pháp lề và HOẶC có lề (F_min 0,0–64,4%). Còn `DL` (S 13,67), `DL+TFIDF` (14,67), `DL_ens` (15), `DL_ens+TFIDF` (12).
+Bước 2: S nhỏ nhất = 12.
+
+> **Phương pháp được chọn cho nhãn v4: `DL_ens+TFIDF`** (#5): trung bình của `DL_ens` (TB xác suất DL 3 seed 2026, 1, 2)
+> và TF-IDF; ngưỡng = điểm TP val thấp nhất. Trên 7 tập chọn: S = 12, F = 98,16%, F_min = 96,9% (cách chia cũ).
+
+**Nhãn v5:** bước 1 loại 4 phương pháp (`DL_ens@le0.2`, `@le0.1` và hai HOẶC tương ứng; F_min 45,4–76,5%). Bước 2: S nhỏ
+nhất = 5, đạt bởi `DL_ens@le0.5` (F 98,15%) và `HOAC(DL_ens@le0.5,TFIDF)` (F 96,26%). Bước 3: F cao hơn.
+
+> **Phương pháp được chọn cho nhãn v5: `DL_ens@le0.5`** (#7): ngưỡng = 0,5 × điểm `DL_ens` thấp nhất của TP val.
+> Trên 7 tập chọn: S = 5, F = 98,15%, F_min = 93,1% (chia4).
+
+**Đối chiếu với dự kiến ở mục 5:** cả hai khớp (v4: S 12, F 98,2%, F_min 96,9%; v5: S 5). Không có chênh lệch cần giải thích.
+
+Kết quả chính của V4 là nhãn v4; nhãn v5 báo song song, không thay thế.
+
 ## 9. Nhật ký
 
-- 09/12/2026: commit V0 (file này), push trước mọi thí nghiệm của vòng 2.
+- 09/12/2026: commit V0 `024baaa` (file này), push 08:06 trước mọi thí nghiệm của vòng 2. V1 `95d142c`.
+- V2, chốt chặn: thêm `--giu-kin-vong2` vào `ket_hop_nang_cao.py cham`; kiểm tra chạy **trước** mọi import nặng, nạp model
+  hay đọc file. Thử trước khi dựng dữ liệu: `cham --bench data/processed/vong2_thu_chot` (thư mục rỗng tạm) và
+  `--bench data/processed/vong2_v4_chia7` (chưa tồn tại) không cờ → dừng ngay với thông báo, rc = 1 (nếu không có chốt thì
+  sẽ lỗi khi đọc file, không phải thông báo này); `vong2_` chỉ có `--giu-kin-k4` → vẫn bị chặn; `k1_` không cờ → vẫn bị
+  chặn. Xoá thư mục rỗng tạm sau khi thử.
+- V2, dựng dữ liệu: 6 benchmark `vong2_{v4,v5}_chia{7,8,9}` (`--n 12000 --cua-so-v2 --nhan-v4|--nhan-v5 --muoi-chia
+  chia{7,8,9}`), 09/12, rc = 0, log ở `runs/v2_log/`. Bản v5 cùng (id, group) với bản v4 ở mọi split. Chỉ đọc dòng thống kê
+  số lượng của log (kích thước, số TP từng split: ngoại lệ cho phép); không mở `test.jsonl`, `examples/`, `*_doi_nhan.jsonl`.
