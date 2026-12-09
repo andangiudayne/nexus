@@ -452,6 +452,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **V1 (kiểm chứng conformal trên 7 tập chọn, không huấn luyện):** thêm `code/conformal.py` (đọc điểm đã lưu ở `runs/k2_diem/`). Công thức E[K] = m/(n+1), P(K=0) = n/(n+m) đúng khi kiểm bằng mô phỏng thứ hạng và hoán vị theo từng TP (Σ 7,19 so với 7,20). Nhãn v4: TF-IDF sót 6 TP so với kỳ vọng 7,2 (khớp); các phương pháp DL sót 12–15 (1,7–2,1 lần); `DL_ens` 0/7 tập 0 sót (p = 0,008). Nhãn v5: TF-IDF **cũng vượt** (14 so với 7,2; p = 0,07), DL 11–12,3. Hoán vị theo nhóm nguồn nâng kỳ vọng lên 8,6–9,9. 87–100% TP bị sót là file kiểm thử batfish (chỉ 9–11% TP test). Dự đoán "TF-IDF khớp, DL vượt do chọn checkpoint" chỉ đúng với v4. Recall 99% với độ tin cậy 0,9 không bảo đảm được ở 3/7 (v4) và 5/7 (v5) tập; recall 98% cho phép 1 TP val dưới ngưỡng. Hình `docs/hinh/conformal.png`.
 - **V2 (dựng chia7–9 và chọn phương pháp vòng 2):** thêm chốt chặn `--giu-kin-vong2` (thử trước khi dựng: chặn đúng, trước khi nạp model hay đọc file) và lệnh `ket_hop_nang_cao.py chon2`. Dựng `vong2_{v4,v5}_chia{7,8,9}` (test 1.886 / 1.859 / 1.684 incident; 0 file cấu hình rò rỉ train/val ↔ test). Luật vòng 2 chọn **`DL_ens+TFIDF`** cho v4 (S 12, F 98,2%, F_min 96,9%; TF-IDF và mọi HOẶC bị loại vì 75,6% ở cách chia cũ) và **`DL_ens@le0.5`** cho v5 (S 5, F 98,2%), khớp dự kiến. Hình `docs/hinh/chon_vong2.png`, `chon_vong2_v5.png`.
 - **V3 (dự đoán đăng ký trước):** `code/du_doan_vong2.py`, ghi vào mục 6 của `docs/quy_trinh_vong2.md` và commit trước khi huấn luyện run nào trên chia7–9. Với n ≈ 260–320, m ≈ 250–320: tổng TP sót kỳ vọng trên 3 tập ≈ 3 (khoảng 90%: 0–8), P(0 sót cả 3 tập) ≈ 0,13. TF-IDF dự đoán khớp công thức; DL dự đoán vượt (×1,5–2,1 theo V1). Giảm FP dự đoán: v4 `DL_ens+TFIDF` 98,2% (96,9–99,3%), v5 `DL_ens@le0.5` 98,1% (93,1–99,7%).
+- **V4 (đánh giá một lần trên chia7–9):** 18 run (cấu hình chính thức, 09/12 08:25–09:35, 18/18 rc = 0), chấm một lần bằng `cham --giu-kin-vong2` (mọi dòng [ok]), `tinh --da-dang-ky`, bootstrap 2.000 lần. **Nhãn v4, `DL_ens+TFIDF`:** sót 1 TP (chia7), giảm FP 92,9% (98,1 / 84,1 / 96,6), thấp hơn dự đoán 98,2% (96,9–99,3%) vì chia8 chỉ 84,1%; hơn TF-IDF +2,0 điểm (KTC 95% +1,6 – +2,5), TF-IDF cũng sót 1 TP. **Nhãn v5, `DL_ens@le0.5`:** sót 4 TP (3 / 1 / 0; dự đoán 1,4–2,1), giảm FP 87,4% (99,6 / 99,4 / 63,1), thấp hơn dự đoán 98,1% và **kém TF-IDF** −10,1 điểm (KTC −10,9 – −9,2); TF-IDF sót 1 TP, giảm 97,5%. Mọi phương pháp ngưỡng "TP val thấp nhất" có tổng TP sót trong khoảng lý thuyết 0–8 (v4: 0–1,33; v5: 1–5,67). DL vượt E[K] ở v5 (cả 4) nhưng **không** ở v4 (0/4). 12/13 TP sót (mọi phương pháp, mọi seed) là file kiểm thử batfish, 1 là LabD. Dự đoán giảm FP sai ở cả hai nhãn: khoảng của 7 tập chọn hẹp hơn biến động thật, vì một TP val điểm thấp kéo ngưỡng xuống.
 
 ---
 
@@ -1355,6 +1356,55 @@ Luật vòng 2 trên 7 tập chọn (giảm FP %; S = tổng TP sót, một seed
 Phương pháp được chọn: **v4 `DL_ens+TFIDF`**, **v5 `DL_ens@le0.5`**, khớp dự kiến đã ghi ở mục 5 của quy trình (viết sau khi xem kết quả 7 tập chọn, nên bước chọn chủ yếu là mô tả). Ở v4, mức sàn loại cả TF-IDF vì một tập (cách chia cũ) chỉ giảm 75,6% FP.
 
 **V3. Dự đoán đăng ký trước** (`code/du_doan_vong2.py`, `docs/quy_trinh_vong2.md` mục 6, commit trước khi huấn luyện trên chia7–9). Tóm tắt: E[ΣK] công thức 2,96 (v4) / 2,99 (v5), khoảng 90% 0–8; hoán vị nhóm 3,5–4,1; thực nghiệm theo tỉ lệ V1: TF-IDF 2,47 (v4) / 5,79 (v5), DL 4,5–6,2. `DL_ens@le0.5` (v5): ΣK ≈ 1,4–2,1, không quá `DL_ens`. P(0 sót cả 3 tập) ≈ 0,13. Giảm FP: v4 `DL_ens+TFIDF` 98,2% (96,9–99,3%); v5 `DL_ens@le0.5` 98,1% (93,1–99,7%). Tiêu chí đánh giá ghi ở mục 6.4 của quy trình.
+
+**V4. Kết quả một lần trên tập giữ kín vòng 2 (chia7–9)** (`runs/v4_bang_{v4,v5}`, `runs/v4_so_sanh`, log ở `runs/v4_log/`). 18 run cấu hình chính thức (09/12, 18/18 rc = 0), chấm một lần với `--giu-kin-vong2`, mọi dòng kiểm tra [ok] (ngưỡng, TP sót, FP còn khớp `evaluate.py`). Test: v4 324 / 278 / 260 TP và 1.562 / 1.581 / 1.424 FP; v5 319 / 272 / 254 TP.
+
+Ô: TP sót / giảm FP %. Phương pháp một seed: TP sót từng seed 2026/1/2, giảm FP TB 3 seed. Phương pháp đăng ký trước in đậm.
+
+| # | Phương pháp | v4 chia7 | v4 chia8 | v4 chia9 | **v4 ΣK / F** | v5 chia7 | v5 chia8 | v5 chia9 | **v5 ΣK / F** |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | TFIDF | 1 / 98,5 | 0 / 77,4 | 0 / 97,0 | 1 / 91,0 | 1 / 99,2 | 0 / 96,7 | 0 / 96,5 | 1 / 97,5 |
+| 2 | DL | 0/0/0 / 87,0 | 0/0/0 / 94,8 | 1/0/0 / 52,9 | 0,33 / 78,2 | 4/4/2 / 99,7 | 0/6/1 / 99,1 | 0/0/0 / 50,8 | 5,67 / 83,2 |
+| 3 | DL+TFIDF | 2/1/1 / 98,4 | 0/0/0 / 83,9 | 0/0/0 / 96,6 | 1,33 / 93,0 | 3/3/3 / 99,9 | 0/1/0 / 97,5 | 0/0/0 / 96,1 | 3,33 / 97,8 |
+| 4 | DL_ens | 0 / 89,8 | 0 / 95,9 | 0 / 85,5 | 0 / 90,4 | 3 / 99,7 | 1 / 99,6 | 0 / 82,6 | 4 / 94,0 |
+| 5 | DL_ens+TFIDF | **1 / 98,1** | **0 / 84,1** | **0 / 96,6** | **1 / 92,9** | 3 / 99,9 | 1 / 98,5 | 0 / 96,0 | 4 / 98,1 |
+| 6 | HOAC(DL_ens,TFIDF) | 0 / 89,7 | 0 / 76,6 | 0 / 85,1 | 0 / 83,8 | 1 / 99,2 | 0 / 96,7 | 0 / 82,0 | 1 / 92,6 |
+| 7 | DL_ens@le0.5 | 0 / 60,2 | 0 / 82,2 | 0 / 51,8 | 0 / 64,7 | **3 / 99,6** | **1 / 99,4** | **0 / 63,1** | **4 / 87,4** |
+| 8 | DL_ens@le0.2 | 0 / 20,5 | 0 / 30,9 | 0 / 3,2 | 0 / 18,2 | 2 / 99,6 | 1 / 99,1 | 0 / 11,3 | 3 / 70,0 |
+| 9 | DL_ens@le0.1 | 0 / 5,1 | 0 / 6,1 | 0 / 0,0 | 0 / 3,8 | 2 / 99,2 | 1 / 98,6 | 0 / 0,3 | 3 / 66,0 |
+| 10 | HOAC(DL_ens@le0.5,TFIDF) | 0 / 60,2 | 0 / 67,6 | 0 / 51,6 | 0 / 59,8 | 1 / 99,0 | 0 / 96,7 | 0 / 62,9 | 1 / 86,2 |
+| 11 | HOAC(DL_ens@le0.2,TFIDF) | 0 / 20,5 | 0 / 25,1 | 0 / 3,2 | 0 / 16,3 | 1 / 99,0 | 0 / 96,7 | 0 / 11,3 | 1 / 69,0 |
+| 12 | HOAC(DL_ens@le0.1,TFIDF) | 0 / 5,1 | 0 / 3,9 | 0 / 0,0 | 0 / 3,0 | 1 / 98,9 | 0 / 96,7 | 0 / 0,3 | 1 / 65,3 |
+
+Bootstrap (2.000 lần, ngưỡng cố định theo val), hiệu giảm FP của phương pháp đăng ký trước so với TF-IDF:
+- v4 `DL_ens+TFIDF` − TFIDF: chia7 −0,3 (−0,8 – +0,1), chia8 +6,7 (+5,6 – +8,0), chia9 −0,4 (−0,8 – −0,1), **gộp +2,0 (+1,6 – +2,5)**.
+- v5 `DL_ens@le0.5` − TFIDF: chia7 +0,4 (+0,0 – +0,9), chia8 +2,7 (+1,9 – +3,6), chia9 −33,4 (−35,7 – −30,9), **gộp −10,1 (−10,9 – −9,2)**.
+
+Dự đoán (V3) so với đo được (`runs/v4_so_sanh/SO_SANH.md`), phương pháp ngưỡng "TP val thấp nhất":
+
+| Nhãn | Phương pháp | ΣK đo | E[ΣK] công thức | hoán vị nhóm | thực nghiệm V1 | trong khoảng 90% (0–8) | số tập 0 sót đo / kỳ vọng |
+|---|---|---|---|---|---|---|---|
+| v4 | TFIDF | 1 | 2,96 | 3,75 | 2,47 | có | 2 / 1,52 |
+| v4 | DL | 0,33 | 2,96 | 3,61 | 5,62 | có | 2,67 / 1,52 |
+| v4 | DL+TFIDF | 1,33 | 2,96 | 3,55 | 6,03 | có | 2 / 1,52 |
+| v4 | DL_ens | 0 | 2,96 | 3,53 | 6,17 | có | 3 / 1,52 |
+| v4 | **DL_ens+TFIDF** | **1** | 2,96 | 3,55 | 4,93 | có | 2 / 1,52 |
+| v5 | TFIDF | 1 | 2,99 | 3,83 | 5,79 | có | 2 / 1,51 |
+| v5 | DL | 5,67 | 2,99 | 3,95 | 5,10 | có | 1,33 / 1,51 |
+| v5 | DL+TFIDF | 3,33 | 2,99 | 3,96 | 4,68 | có | 1,67 / 1,51 |
+| v5 | DL_ens | 4 | 2,99 | 4,08 | 4,55 | có | 1 / 1,51 |
+| v5 | DL_ens+TFIDF | 4 | 2,99 | 3,83 | 4,96 | có | 1 / 1,51 |
+| v5 | **DL_ens@le0.5** (lề, công thức không áp dụng) | **4** | — | — | dự đoán 1,4–2,1 | — | 1 / — |
+
+Tiêu chí mục 6.4 của quy trình: (1) TF-IDF trong khoảng lý thuyết: **có** ở cả hai nhãn (ΣK = 1). (2) DL vượt E[K]: **v4 không (0/4)**, **v5 có (4/4)**. (3) Mọi phương pháp ngưỡng "TP val thấp nhất" trong khoảng 90%: **có** (10/10). (4) Số tập 0 sót: 1–3 so với kỳ vọng ≈ 1,5. (5) Giảm FP của phương pháp được chọn trong khoảng dự đoán: **không** ở cả hai nhãn (v4 92,9% so với 96,9–99,3%; v5 87,4% so với 93,1–99,7%). (6, v5) `DL_ens@le0.5` không sót nhiều hơn `DL_ens` ở từng tập: có (bằng nhau 3/1/0), nhưng ΣK = 4 vượt dự đoán 1,4–2,1.
+
+TP bị sót: 13 TP khác nhau trên 6 tập (mọi phương pháp, mọi seed; v4 3, v5 10); 12 là file kiểm thử batfish (`fastpath_tacacs`, `nat-source`, `asa-*`, `ios-*`, `bgp_warn`…), 1 là NetConfigQA LabD (`PE2.cfg`, v5 chia7). Phương pháp đăng ký trước: v4 sót 1 TP batfish; v5 sót 3 TP batfish và 1 TP LabD.
+
+Vì sao giảm FP thấp hơn dự đoán: ở mỗi nhãn, một tập có TP val điểm rất thấp kéo ngưỡng xuống (v4 chia8: ngưỡng TF-IDF 0,019 so với 0,16 / 0,12 ở chia7 / chia9, nên mọi phương pháp có TF-IDF giảm 77–84%; v5 chia9: ngưỡng `DL_ens` 0,0040 so với 0,12 / 0,31, nên `DL_ens@le0.5` chỉ giảm 63,1%). 7 tập chọn không có trường hợp nặng như vậy cho các phương pháp này, nên khoảng dự đoán quá hẹp.
+
+Hậu kiểm (không dùng để chọn lại): luật vòng 1 (chỉ xét S) áp trên chính chia7–9 sẽ chọn `DL_ens` (v4, 0 sót, 90,4%) và `TFIDF` (v5, 1 sót, 97,5%).
+
+**Kết luận V4.** (a) Phương pháp được chọn **không** giảm FP như dự đoán: v4 `DL_ens+TFIDF` giảm 92,9% (dự đoán 98,2%), sót 1 TP, vẫn hơn TF-IDF 2,0 điểm có ý nghĩa; v5 `DL_ens@le0.5` giảm 87,4% (dự đoán 98,1%), sót 4 TP, kém TF-IDF 10,1 điểm. (b) Số TP sót của **mọi** phương pháp ngưỡng "TP val thấp nhất" nằm trong khoảng lý thuyết 0–8 ở cả hai nhãn. Ở v4, 8 phương pháp đạt 0 sót trên cả 3 tập (`DL_ens`, các HOẶC, các lề) nhưng phần lớn giảm FP rất ít; ở v5 không phương pháp nào đạt 0 sót. Ở v4, DL không vượt E[K] như V1 dự đoán; ở v5 thì vượt. Tức là giả thuyết "DL vượt vì chọn checkpoint trên val" vẫn chưa được xác nhận ổn định. Phương pháp lề `DL_ens@le0.5` sót nhiều hơn dự đoán.
 
 ### 10.2 Bài học
 

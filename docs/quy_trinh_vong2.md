@@ -198,3 +198,10 @@ Kết quả chính của V4 là nhãn v4; nhãn v5 báo song song, không thay t
   chia{7,8,9}`), 09/12, rc = 0, log ở `runs/v2_log/`. Bản v5 cùng (id, group) với bản v4 ở mọi split. Chỉ đọc dòng thống kê
   số lượng của log (kích thước, số TP từng split: ngoại lệ cho phép); không mở `test.jsonl`, `examples/`, `*_doi_nhan.jsonl`.
 - V2 `e0988b5` (ghi phương pháp được chọn). V3: mục 6 (dự đoán), commit riêng trước khi huấn luyện bất kỳ run nào trên chia7–9.
+- V3 `7cd593c` (dự đoán), push trước khi tạo job huấn luyện. V4: 18 job (`runs/v_hang_doi`, `code/hang_doi_gpu.py`, 4 run song
+  song), 09/12 08:25–09:35, 18/18 rc = 0, không chạy lại run nào. Chấm **một lần**: `ket_hop_nang_cao.py cham --bench
+  data/processed/vong2_{v4,v5}_chia{7,8,9} --giu-kin-vong2` (mọi dòng [ok]; log `runs/v4_log/cham.txt` chỉ giữ 8 dòng cuối mỗi
+  tập). `tinh --da-dang-ky DL_ens+TFIDF` (v4) / `DL_ens@le0.5` (v5) → `runs/v4_bang_{v4,v5}`. Nhãn trong bảng sinh tự động
+  ghi "đăng ký trước (K0) / quy_trinh_chot.md mục 7" (chữ của K4); ở V4 điều này nghĩa là phương pháp ghi ở mục "Phương pháp
+  được chọn (V2…)" của file này. So sánh dự đoán: `code/so_sanh_du_doan.py` → `runs/v4_so_sanh`. Kết quả: mục 10.1 phần V
+  của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
