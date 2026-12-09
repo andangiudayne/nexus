@@ -449,6 +449,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 
 **Tuần 5, phần 3 (09–12/12/2026): Vòng 2 (`VONG2_11_12.md`): vì sao "0 TP sót" không đảm bảo được, và tập giữ kín mới chia7–9.** Kết quả chi tiết ở mục 10.1, phần V.
 - **V0 (quy trình vòng 2 viết trước):** `docs/quy_trinh_vong2.md`, commit và push ngày 09/12 trước mọi thí nghiệm vòng 2: tập chọn (cũ, chia1–6) và tập giữ kín mới (chia7–9, tên `vong2_…`), 12 phương pháp như vòng 1, luật chọn mới có mức sàn F_min ≥ 80%, đoạn minh bạch về người viết luật (đã xem kết quả 7 tập chọn), cam kết V4 chạy một lần. Ngoại lệ duy nhất với chia7–9 trước V4: được đếm số TP val/test.
+- **V1 (kiểm chứng conformal trên 7 tập chọn, không huấn luyện):** thêm `code/conformal.py` (đọc điểm đã lưu ở `runs/k2_diem/`). Công thức E[K] = m/(n+1), P(K=0) = n/(n+m) đúng khi kiểm bằng mô phỏng thứ hạng và hoán vị theo từng TP (Σ 7,19 so với 7,20). Nhãn v4: TF-IDF sót 6 TP so với kỳ vọng 7,2 (khớp); các phương pháp DL sót 12–15 (1,7–2,1 lần); `DL_ens` 0/7 tập 0 sót (p = 0,008). Nhãn v5: TF-IDF **cũng vượt** (14 so với 7,2; p = 0,07), DL 11–12,3. Hoán vị theo nhóm nguồn nâng kỳ vọng lên 8,6–9,9. 87–100% TP bị sót là file kiểm thử batfish (chỉ 9–11% TP test). Dự đoán "TF-IDF khớp, DL vượt do chọn checkpoint" chỉ đúng với v4. Recall 99% với độ tin cậy 0,9 không bảo đảm được ở 3/7 (v4) và 5/7 (v5) tập; recall 98% cho phép 1 TP val dưới ngưỡng. Hình `docs/hinh/conformal.png`.
 
 ---
 
@@ -1277,6 +1278,48 @@ Bootstrap v5, `DL_ens@le0.1` − TF-IDF: chia4 −52,7 [−55,0; −50,4]; chia5
 #### V. Vòng 2 (tuần 5, `VONG2_11_12.md`)
 
 **V0. Quy trình viết trước** (`docs/quy_trinh_vong2.md`, push 09/12/2026 trước mọi thí nghiệm vòng 2). Luật chọn mới: loại phương pháp có giảm FP nhỏ nhất qua 7 tập chọn (F_min) < 80%; trong số còn lại chọn tổng TP sót S nhỏ nhất, rồi giảm FP trung bình F cao nhất; nếu loại hết thì chọn TF-IDF.
+
+**V1. Kiểm chứng lý thuyết conformal trên 7 tập chọn** (`code/conformal.py`, bảng đầy đủ `runs/v1_conformal/BANG.md`, hình `docs/hinh/conformal.png`; không huấn luyện, chỉ đọc điểm ở `runs/k2_diem/` và trường `group`)
+
+Ngưỡng = điểm TP val thấp nhất; n, m = số TP val, test; K = số TP test dưới ngưỡng. Nếu điểm TP val và test hoán đổi được: E[K] = m/(n+1), P(K=0) = n/(n+m). Ở 7 tập chọn n = 211–344, m = 207–330, nên E[K] ≈ 0,86–1,17 và P(K=0) ≈ 0,46–0,54 mỗi tập.
+
+*Kiểm tra công thức (không dùng dữ liệu, mô phỏng thứ hạng):* (n, m) = (5, 3): E[K] 0,500 công thức / 0,503 mô phỏng, P(K=0) 0,625 / 0,623; (40, 60): 1,463 / 1,462, 0,400 / 0,401; (250, 280): 1,116 / 1,118, 0,472 / 0,471; P(K ≥ 2) cũng khớp. *Kiểm tra cài đặt trên dữ liệu* (hoán vị theo từng TP, 2.000 lần): Σ E[K] 7,17–7,29 so với công thức 7,20 (v4) và 7,19–7,34 so với 7,23 (v5). Số TP sót tính lại khớp bảng K2/K3/K4 ở 70/70 ô.
+
+| Nhãn | Phương pháp | Σ E[K] công thức | Σ E[K] hoán vị nhóm | **Σ K đo được** | Đo / công thức | p(công thức) | p(nhóm) | Tập 0 sót: đo / kỳ vọng | TP batfish-test / TP sót |
+|---|---|---|---|---|---|---|---|---|---|
+| v4 | TFIDF | 7,20 | 9,13 | **6** | 0,83 | 0,63 | 0,77 | 4 / 3,46 | 5 / 6 |
+| v4 | DL (TB 3 seed) | 7,20 | 8,79 | **13,67** | 1,90 | 0,03–0,18 | 0,08–0,32 | 2,33 / 3,46 | 39 / 41 |
+| v4 | DL+TFIDF (TB 3 seed) | 7,20 | 8,64 | **14,67** | 2,04 | 0,01–0,32 | 0,04–0,44 | 3,00 / 3,46 | 41 / 44 |
+| v4 | DL_ens | 7,20 | 8,59 | **15** | 2,08 | 0,045 | 0,105 | **0** / 3,46 (p = 0,008) | 14 / 15 |
+| v4 | DL_ens+TFIDF | 7,20 | 8,63 | **12** | 1,67 | 0,13 | 0,23 | 3 / 3,46 | 11 / 12 |
+| v5 | TFIDF | 7,23 | 9,27 | **14** | 1,94 | 0,066 | 0,18 | 2 / 3,45 | 13 / 14 |
+| v5 | DL (TB 3 seed) | 7,23 | 9,57 | **12,33** | 1,71 | 0,07–0,18 | 0,22–0,33 | 1,67 / 3,45 | 30 / 37 |
+| v5 | DL+TFIDF (TB 3 seed) | 7,23 | 9,59 | **11,33** | 1,57 | 0,07–0,33 | 0,21–0,53 | 2,00 / 3,45 | 29 / 34 |
+| v5 | DL_ens | 7,23 | 9,88 | **11** | 1,52 | 0,18 | 0,40 | 1 / 3,45 | 9 / 11 |
+| v5 | DL_ens+TFIDF | 7,23 | 9,27 | **12** | 1,66 | 0,13 | 0,29 | 1 / 3,45 | 11 / 12 |
+
+p = P(ΣK ≥ đo) một phía, giả định 7 tập độc lập (thực tế dùng chung nguồn nên chỉ là xấp xỉ); phương pháp một seed: khoảng qua 3 seed. Hoán vị nhóm: khoá = phần trước `|` của `group` (một file cấu hình hay một nhóm bộ sinh), giữ số nhóm có TP của val. TP batfish-test = TP từ `batfish_configs/projects/…/src/test/resources/`: chiếm 224/1.988 TP test (11%) ở v4 và 180/1.944 (9%) ở v5.
+
+**Trả lời câu hỏi V1:**
+- *Công thức đúng* (kiểm bằng hai cách mô phỏng). Với n ≈ m thì mỗi tập chỉ có khoảng 50% khả năng 0 sót và trung bình sót khoảng 1 TP, **bất kể model**.
+- *Nhãn v4 khớp dự đoán:* TF-IDF (không dùng val) sót 6 so với kỳ vọng 7,2. Mọi phương pháp DL vượt 1,7–2,1 lần; `DL_ens` không có tập nào 0 sót (kỳ vọng 3,46 tập, p = 0,008).
+- *Nhãn v5 không khớp phần TF-IDF:* TF-IDF cũng vượt gần 2 lần (14 so với 7,2; p = 0,07), ngang các phương pháp DL (11–12,3). Vậy phần vượt **không chỉ do chọn checkpoint trên val**.
+- *Nguyên nhân chính quan sát được là tương quan trong một cụm nguồn khó:* 87–100% TP bị sót là file kiểm thử batfish, dù nhóm này chỉ chiếm 9–11% TP test. Hoán vị theo nhóm (file) nâng kỳ vọng từ 7,2 lên 8,6–9,9, giải thích một phần. Phần còn lại phù hợp với tương quan vượt mức file (nhiều file kiểm thử batfish rất giống nhau, nên số đơn vị độc lập thực sự nhỏ hơn số nhóm). Khoảng 90% của ΣK theo hoán vị nhóm là đến 17–20, nên mọi số đo đều nằm trong khoảng này.
+- *Kiểm tra trực tiếp độ lạc quan của val:* AUC "điểm TP val > điểm TP test" là 0,504–0,516 cho mọi phương pháp, kể cả TF-IDF, nên không thấy lệch toàn phân phối. Nếu chọn checkpoint có làm điểm val lạc quan thì chỉ ở đuôi thấp; với dữ liệu này không tách được nó khỏi tương quan cụm. Giả thuyết "chọn checkpoint làm DL sót nhiều hơn" chỉ được ủng hộ yếu (v4), chưa chứng minh được.
+- *LabD không phải nguyên nhân:* 16–30 TP LabD trong mỗi test, 0 trong val, nhưng chỉ 0 (v4) và 1 lượt (v5) TP LabD bị sót.
+
+*Ngưỡng theo recall mục tiêu có bảo đảm (P(recall test ≥ mục tiêu) ≥ 0,9; mô tả, không dùng để chọn).* Với recall 99%, được sót tối đa 2–3 TP mỗi tập; ngay cả ngưỡng recall 100% trên val (k = 0) chỉ đạt xác suất 0,85–0,92, nên mục tiêu này **không bảo đảm được** ở 3/7 tập (v4) và 5/7 tập (v5). Với recall 98%, được đặt ngưỡng ở TP val thấp thứ hai (k = 1) ở 13/14 trường hợp:
+
+| Nhãn | Phương pháp | Recall 100% trên val (k = 0): sót / giảm FP TB | Recall 98% có bảo đảm: sót / giảm FP TB | Số tập đạt recall ≥ 98% |
+|---|---|---|---|---|
+| v4 | TFIDF | 6 / 93,2% | 14 / 97,7% | 7/7 |
+| v4 | DL_ens | 15 / 97,9% | 20 / 99,0% | 7/7 |
+| v4 | DL_ens+TFIDF | 12 / 98,2% | 23 / 98,9% | 6/7 |
+| v5 | TFIDF | 14 / 97,1% | 18 / 98,4% | 7/7 |
+| v5 | DL_ens | 11 / 99,2% | 16 / 99,7% | 6/7 |
+| v5 | DL_ens+TFIDF | 12 / 98,9% | 16 / 99,4% | 6/7 |
+
+(Tổng TP test qua 7 tập: 1.988 ở v4, 1.944 ở v5.) Đổi mục tiêu từ "0 sót" sang "recall ≥ 98% với độ tin cậy 0,9" cho phép lọc thêm 0,5–4,5 điểm FP, và nói rõ mức rủi ro thay vì hứa 0 sót. Hai tập không đạt 98% (chia2 v4 với `DL_ens+TFIDF` sót 9/261; chia1 v5 với `DL_ens`, `DL_ens+TFIDF` sót 6/295) nằm trong 10% thất bại cho phép, nhưng tần suất 1–2/7 hơi cao, phù hợp với tương quan cụm ở trên.
 
 ### 10.2 Bài học
 
