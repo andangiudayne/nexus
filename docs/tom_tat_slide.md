@@ -28,7 +28,7 @@ giữ kín** (vòng 1: chia4–6; vòng 2: chia7–9); số của cách chia g�
 10. **Câu hỏi thật sự: vì sao không phương pháp nào giữ 0 sót ổn định?** Ở mọi lần đo (dev, chia4–6), mọi phương pháp lọc FP
     tốt đều thỉnh thoảng sót TP. Đây là trọng tâm của vòng 2.
 11. **Lý thuyết (conformal).** Ngưỡng = điểm TP val thấp nhất. Nếu điểm TP val và test hoán đổi được: **P(0 sót) = n/(n+m)**,
-    **E[số TP sót] = m/(n+1)**, **không phụ thuộc model**. Ví dụ chia7: n = 269, m = 324 → P(0 sót) ≈ 0,45, kỳ vọng sót 1,2;
+    **E[số TP sót] = m/(n+1)**, **không phụ thuộc model** khi ngưỡng đặt tại TP val thấp nhất (kết quả đã biết của conformal prediction; đề tài áp dụng và kiểm chứng). Ví dụ chia7: n = 269, m = 324 → P(0 sót) ≈ 0,45, kỳ vọng sót 1,2;
     0 sót ở cả 3 tập chỉ ≈ 0,13. Muốn P(0 sót) ≥ 0,95 với m = 300 cần ≥ 5.700 TP val.
 12. **Kiểm chứng trên 10 tập** (7 tập chọn + chia7–9). Công thức đúng khi kiểm bằng mô phỏng và hoán vị. TF-IDF sót 7 (v4) /
     15 (v5) so với kỳ vọng 10,2; các phương pháp DL 13–18 (×1,3–1,8), không có ý nghĩa ở mức 0,05 khi tính tương quan nhóm.
