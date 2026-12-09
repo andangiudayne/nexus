@@ -76,7 +76,71 @@ nào trên `chia7–9`. Nếu khác dự kiến ở mục 5 thì dùng phương 
 
 ## 6. Dự đoán đăng ký trước
 
-(Điền ở V3, bằng commit riêng `V3: dự đoán đăng ký trước`, trước khi huấn luyện bất kỳ run nào trên `chia7–9`.)
+(Điền ở V3, bằng commit riêng `V3: dự đoán đăng ký trước`, trước khi huấn luyện bất kỳ run nào trên `chia7–9`. Tính bằng
+`code/du_doan_vong2.py` từ: số TP val/test của chia7–9 (dòng thống kê của log dựng, ngoại lệ cho phép), tỉ lệ đo ở V1
+và bảng chọn V2. Không mở `test.jsonl` của chia7–9.)
+
+### 6.1 Phương pháp được chọn
+
+Nhãn v4: **`DL_ens+TFIDF`**. Nhãn v5: **`DL_ens@le0.5`** (mục "Phương pháp được chọn" ở trên).
+
+### 6.2 Số TP và dự đoán conformal (phương pháp ngưỡng "TP val thấp nhất")
+
+| Nhãn | Tập | n (TP val) | m (TP test) | E[K] = m/(n+1) | P(K=0) = n/(n+m) | khoảng 90% của K |
+|---|---|---|---|---|---|---|
+| v4 | chia7 | 269 | 324 | 1,20 | 0,454 | 0–4 |
+| v4 | chia8 | 318 | 278 | 0,87 | 0,534 | 0–3 |
+| v4 | chia9 | 292 | 260 | 0,89 | 0,529 | 0–3 |
+| v4 | **tổng** | 879 | 862 | **2,96** | P(0 sót cả 3) ≈ **0,128**; số tập 0 sót kỳ vọng 1,52 | ΣK: **0–8** |
+| v5 | chia7 | 260 | 319 | 1,22 | 0,449 | 0–5 |
+| v5 | chia8 | 311 | 272 | 0,87 | 0,533 | 0–3 |
+| v5 | chia9 | 283 | 254 | 0,89 | 0,527 | 0–3 |
+| v5 | **tổng** | 854 | 845 | **2,99** | P(0 sót cả 3) ≈ **0,126**; số tập 0 sót kỳ vọng 1,51 | ΣK: **0–8** |
+
+P(0 sót cả 3) = tích P(K=0), là xấp xỉ vì 3 cách chia dùng chung file nguồn và bộ sinh nên không độc lập. Khoảng 90% của
+ΣK tính bằng tích chập phân phối chính xác của K (giả định độc lập).
+
+V1 cho thấy hoán vị theo nhóm lệch rõ khỏi công thức (Σ E[K] cao hơn 19–37%), nên ghi **cả hai** dự đoán, cộng thêm dự
+đoán thực nghiệm theo tỉ lệ đo / công thức ở V1:
+
+| Nhãn | Phương pháp | (1) công thức | (2) hoán vị nhóm (công thức × tỉ lệ (b) ở V1) | (3) thực nghiệm (công thức × tỉ lệ đo ở V1) |
+|---|---|---|---|---|
+| v4 | TFIDF | 2,96 | 3,75 | 2,47 (× 0,83) |
+| v4 | DL (TB 3 seed) | 2,96 | 3,61 | 5,62 (× 1,90) |
+| v4 | DL+TFIDF (TB 3 seed) | 2,96 | 3,55 | 6,03 (× 2,04) |
+| v4 | DL_ens | 2,96 | 3,53 | 6,17 (× 2,08) |
+| v4 | **DL_ens+TFIDF** (được chọn) | 2,96 | 3,55 | **4,93** (× 1,67) |
+| v5 | TFIDF | 2,99 | 3,83 | 5,79 (× 1,94) |
+| v5 | DL (TB 3 seed) | 2,99 | 3,95 | 5,10 (× 1,71) |
+| v5 | DL+TFIDF (TB 3 seed) | 2,99 | 3,96 | 4,68 (× 1,57) |
+| v5 | DL_ens | 2,99 | 4,08 | 4,55 (× 1,52) |
+| v5 | DL_ens+TFIDF | 2,99 | 3,83 | 4,96 (× 1,66) |
+
+**Dự đoán riêng cho TF-IDF:** theo lý thuyết, TF-IDF không dùng val nên phải **khớp công thức** (dự đoán chính: ΣK ≈ 3,
+trong khoảng 0–8). Ghi chú trung thực: ở V1, TF-IDF nhãn v5 đã vượt công thức 1,94 lần, nên với v5 dự đoán (3) cũng được ghi.
+
+**Dự đoán riêng cho các phương pháp DL** (DL, DL+TFIDF, DL_ens, DL_ens+TFIDF): **vượt E[K] công thức**; mức vượt trung
+bình đo ở V1 là ×1,67–2,08 (v4) và ×1,52–1,71 (v5), làm dự đoán thứ hai (cột 3).
+
+**Phương pháp lề và HOẶC:** công thức không áp dụng. Với `DL_ens@le0.5` (được chọn cho v5): luôn sót **không nhiều hơn**
+`DL_ens` trên cùng tập (ngưỡng thấp hơn). Dự đoán thực nghiệm: trên 7 tập chọn v5, S(`DL_ens@le0.5`) / S(`DL_ens`) = 5 / 11
+= 0,45, nên ΣK ≈ 0,45 × (2,99 đến 4,55) ≈ **1,4–2,1**.
+
+### 6.3 Dự đoán giảm FP của phương pháp được chọn (TB và nhỏ nhất – lớn nhất trên 7 tập chọn)
+
+- v4 `DL_ens+TFIDF`: **98,2% (96,9–99,3%)**. Tham khảo TF-IDF: 93,2% (75,6–98,2%).
+- v5 `DL_ens@le0.5`: **98,1% (93,1–99,7%)**. Tham khảo TF-IDF: 97,1% (91,2–98,3%).
+
+### 6.4 Tiêu chí đánh giá dự đoán ở V4 (viết trước)
+
+1. *TF-IDF khớp lý thuyết* nếu ΣK trên 3 tập nằm trong khoảng 90% **0–8** (v4 và v5, đánh giá riêng).
+2. *DL vượt lý thuyết* nếu ΣK đo được của **cả 4** phương pháp DL ngưỡng "TP val thấp nhất" lớn hơn E[K] công thức
+   (2,96 v4; 2,99 v5). Nếu chỉ một phần vượt thì ghi "ủng hộ một phần". Đây chỉ là kiểm tra chiều; với 3 tập, độ nhiễu lớn
+   (khoảng 90% của một phương pháp là 0–8), nên một lần đo không đủ để kết luận chắc.
+3. *Mọi phương pháp ngưỡng "TP val thấp nhất" nằm trong khoảng lý thuyết* nếu ΣK ≤ 8 (cận trên 90%).
+4. *Số tập 0 sót:* kỳ vọng khoảng 1,5 trên 3 tập cho mỗi phương pháp ngưỡng "TP val thấp nhất"; P(0 sót cả 3) ≈ 0,13.
+5. *Giảm FP của phương pháp được chọn đúng dự đoán* nếu giảm FP trung bình 3 tập nằm trong khoảng nhỏ nhất – lớn nhất ở 6.3
+   (v4: 96,9–99,3%; v5: 93,1–99,7%).
 
 ## 7. Các số sẽ báo ở V4
 
@@ -133,3 +197,4 @@ Kết quả chính của V4 là nhãn v4; nhãn v5 báo song song, không thay t
 - V2, dựng dữ liệu: 6 benchmark `vong2_{v4,v5}_chia{7,8,9}` (`--n 12000 --cua-so-v2 --nhan-v4|--nhan-v5 --muoi-chia
   chia{7,8,9}`), 09/12, rc = 0, log ở `runs/v2_log/`. Bản v5 cùng (id, group) với bản v4 ở mọi split. Chỉ đọc dòng thống kê
   số lượng của log (kích thước, số TP từng split: ngoại lệ cho phép); không mở `test.jsonl`, `examples/`, `*_doi_nhan.jsonl`.
+- V2 `e0988b5` (ghi phương pháp được chọn). V3: mục 6 (dự đoán), commit riêng trước khi huấn luyện bất kỳ run nào trên chia7–9.

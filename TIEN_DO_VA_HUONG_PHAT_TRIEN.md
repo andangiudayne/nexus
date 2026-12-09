@@ -451,6 +451,7 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **V0 (quy trình vòng 2 viết trước):** `docs/quy_trinh_vong2.md`, commit và push ngày 09/12 trước mọi thí nghiệm vòng 2: tập chọn (cũ, chia1–6) và tập giữ kín mới (chia7–9, tên `vong2_…`), 12 phương pháp như vòng 1, luật chọn mới có mức sàn F_min ≥ 80%, đoạn minh bạch về người viết luật (đã xem kết quả 7 tập chọn), cam kết V4 chạy một lần. Ngoại lệ duy nhất với chia7–9 trước V4: được đếm số TP val/test.
 - **V1 (kiểm chứng conformal trên 7 tập chọn, không huấn luyện):** thêm `code/conformal.py` (đọc điểm đã lưu ở `runs/k2_diem/`). Công thức E[K] = m/(n+1), P(K=0) = n/(n+m) đúng khi kiểm bằng mô phỏng thứ hạng và hoán vị theo từng TP (Σ 7,19 so với 7,20). Nhãn v4: TF-IDF sót 6 TP so với kỳ vọng 7,2 (khớp); các phương pháp DL sót 12–15 (1,7–2,1 lần); `DL_ens` 0/7 tập 0 sót (p = 0,008). Nhãn v5: TF-IDF **cũng vượt** (14 so với 7,2; p = 0,07), DL 11–12,3. Hoán vị theo nhóm nguồn nâng kỳ vọng lên 8,6–9,9. 87–100% TP bị sót là file kiểm thử batfish (chỉ 9–11% TP test). Dự đoán "TF-IDF khớp, DL vượt do chọn checkpoint" chỉ đúng với v4. Recall 99% với độ tin cậy 0,9 không bảo đảm được ở 3/7 (v4) và 5/7 (v5) tập; recall 98% cho phép 1 TP val dưới ngưỡng. Hình `docs/hinh/conformal.png`.
 - **V2 (dựng chia7–9 và chọn phương pháp vòng 2):** thêm chốt chặn `--giu-kin-vong2` (thử trước khi dựng: chặn đúng, trước khi nạp model hay đọc file) và lệnh `ket_hop_nang_cao.py chon2`. Dựng `vong2_{v4,v5}_chia{7,8,9}` (test 1.886 / 1.859 / 1.684 incident; 0 file cấu hình rò rỉ train/val ↔ test). Luật vòng 2 chọn **`DL_ens+TFIDF`** cho v4 (S 12, F 98,2%, F_min 96,9%; TF-IDF và mọi HOẶC bị loại vì 75,6% ở cách chia cũ) và **`DL_ens@le0.5`** cho v5 (S 5, F 98,2%), khớp dự kiến. Hình `docs/hinh/chon_vong2.png`, `chon_vong2_v5.png`.
+- **V3 (dự đoán đăng ký trước):** `code/du_doan_vong2.py`, ghi vào mục 6 của `docs/quy_trinh_vong2.md` và commit trước khi huấn luyện run nào trên chia7–9. Với n ≈ 260–320, m ≈ 250–320: tổng TP sót kỳ vọng trên 3 tập ≈ 3 (khoảng 90%: 0–8), P(0 sót cả 3 tập) ≈ 0,13. TF-IDF dự đoán khớp công thức; DL dự đoán vượt (×1,5–2,1 theo V1). Giảm FP dự đoán: v4 `DL_ens+TFIDF` 98,2% (96,9–99,3%), v5 `DL_ens@le0.5` 98,1% (93,1–99,7%).
 
 ---
 
@@ -1352,6 +1353,8 @@ Luật vòng 2 trên 7 tập chọn (giảm FP %; S = tổng TP sót, một seed
 | 12 | HOAC(DL_ens@le0.1,TFIDF) | 0 / 50,5 / 0,0 | 1 | 2 / 85,7 / 45,4 | 1 |
 
 Phương pháp được chọn: **v4 `DL_ens+TFIDF`**, **v5 `DL_ens@le0.5`**, khớp dự kiến đã ghi ở mục 5 của quy trình (viết sau khi xem kết quả 7 tập chọn, nên bước chọn chủ yếu là mô tả). Ở v4, mức sàn loại cả TF-IDF vì một tập (cách chia cũ) chỉ giảm 75,6% FP.
+
+**V3. Dự đoán đăng ký trước** (`code/du_doan_vong2.py`, `docs/quy_trinh_vong2.md` mục 6, commit trước khi huấn luyện trên chia7–9). Tóm tắt: E[ΣK] công thức 2,96 (v4) / 2,99 (v5), khoảng 90% 0–8; hoán vị nhóm 3,5–4,1; thực nghiệm theo tỉ lệ V1: TF-IDF 2,47 (v4) / 5,79 (v5), DL 4,5–6,2. `DL_ens@le0.5` (v5): ΣK ≈ 1,4–2,1, không quá `DL_ens`. P(0 sót cả 3 tập) ≈ 0,13. Giảm FP: v4 `DL_ens+TFIDF` 98,2% (96,9–99,3%); v5 `DL_ens@le0.5` 98,1% (93,1–99,7%). Tiêu chí đánh giá ghi ở mục 6.4 của quy trình.
 
 ### 10.2 Bài học
 
