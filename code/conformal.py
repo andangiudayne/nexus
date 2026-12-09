@@ -308,14 +308,27 @@ def main():
         ve(kq, a.hinh)
 
 
+def cac_vai(rows):
+    """Nhóm để cộng tổng: 'chon' (7 tập chọn), 'vong2' (chia7–9) và 'tat_ca' (10 tập) nếu có cả hai."""
+    v = sorted({r["vai"] for r in rows})
+    return v + (["tat_ca"] if len(v) > 1 else [])
+
+
+def loc_vai(rows, vai):
+    return [r for r in rows if vai == "tat_ca" or r["vai"] == vai]
+
+
+TEN_VAI = {"chon": "7 tập chọn", "vong2": "chia7–9", "tat_ca": "cả 10 tập"}
+
+
 def kiem_dinh(rows, rng):
     """Tổng K của mỗi phương pháp qua các tập (theo vai trò): p một phía P(ΣK >= đo) theo công thức chính xác và theo
     hoán vị nhóm (b) (cộng các lần hoán vị độc lập giữa các tập); P(số tập 0 sót <= đo). Phương pháp một seed: tính
     cho tổng của từng seed. Giả định các tập độc lập (thực tế không hẳn: các cách chia dùng chung nguồn)."""
     out = {}
-    for vai in sorted({r["vai"] for r in rows}):
+    for vai in cac_vai(rows):
         for pp in PP:
-            rr = [r for r in rows if r["pp"] == pp and r["vai"] == vai]
+            rr = [r for r in loc_vai(rows, vai) if r["pp"] == pp]
             pm = [pmf_kk(r["n"], r["m"], 0) for r in rr]
             p0s = [r["P0_cong_thuc"] for r in rr]
             res = []
@@ -355,14 +368,14 @@ def viet_bang(kq, path):
                      f"{r['P0_cong_thuc']:.2f} | {r['P0_hv_b']:.2f} | **{'/'.join(map(str, r['K_do']))}** | "
                      f"{'—' if r['khop_bang_K'] is None else ('ok' if r['khop_bang_K'] else '!!')} | "
                      f"{r['AUC_val_test_TP_TB']:.3f} | {r['batfish_test_sot_luot']} / {r['batfish_test_TP_test']} |")
-        for vai in sorted({r["vai"] for r in rows}):
-            L += ["", f"**Tổng theo phương pháp ({'7 tập chọn' if vai == 'chon' else 'chia7–9'}):**", "",
+        for vai in cac_vai(rows):
+            L += ["", f"**Tổng theo phương pháp ({TEN_VAI[vai]}):**", "",
                   "| Phương pháp | Σ E[K] công thức | Σ E[K] (a) | Σ E[K] (b) | **Σ K đo được** (TB seed) | Đo / công thức | "
                   "Σ P(K=0) công thức (số tập 0 sót kỳ vọng) | Σ P(K=0) (b) | **Số đơn vị 0 sót** | TP LabD bị sót (lượt) | "
                   "TP batfish-test bị sót (lượt) | AUC TP val>test (TB) |",
                   "|---" * 12 + "|"]
             for pp in PP:
-                rr = [r for r in rows if r["pp"] == pp and r["vai"] == vai]
+                rr = [r for r in loc_vai(rows, vai) if r["pp"] == pp]
                 se, sa, sb = (sum(r[k] for r in rr) for k in ("EK_cong_thuc", "EK_hv_a", "EK_hv_b"))
                 sk = sum(r["K_do_TB"] for r in rr)
                 s0 = sum(r["P0_cong_thuc"] for r in rr)
@@ -400,9 +413,9 @@ def viet_bang(kq, path):
             L.append(f"| {r['tap']} | {r['muc_tieu']:.0%} | {r['n']} | {r['m']} | {r['duoc_sot_toi_da']} | {r['k']} | "
                      f"{r['P_dat_mo_phong']:.3f} / {r['P_dat_chinh_xac']:.3f}{' ⚠' if r['P_dat_chinh_xac'] < 0.9 else ''} | "
                      + " | ".join(o) + " |")
-        for vai in sorted({r["vai"] for r in rows}):
+        for vai in cac_vai(rows):
             for muc in (0.99, 0.98):
-                rr = [r for r in rows if r["muc_tieu"] == muc and r["vai"] == vai]
+                rr = [r for r in loc_vai(rows, vai) if r["muc_tieu"] == muc]
                 o = []
                 for p in ("TFIDF", "DL_ens", "DL_ens+TFIDF"):
                     o.append(f"{p}: sót {sum(r['pp'][p]['bao_dam']['TP_sot'] for r in rr)} / "
@@ -410,7 +423,7 @@ def viet_bang(kq, path):
                              f"(recall 100%: sót {sum(r['pp'][p]['recall100']['TP_sot'] for r in rr)}, "
                              f"{np.mean([r['pp'][p]['recall100']['giam_FP'] for r in rr]):.1f}%); "
                              f"số tập đạt mục tiêu {sum(r['pp'][p]['bao_dam']['recall'] >= muc - 1e-12 for r in rr)}/{len(rr)}")
-                L.append(f"\n**Tổng {'7 tập chọn' if vai == 'chon' else 'chia7–9'}, mục tiêu {muc:.0%}:** " + "; ".join(o) + ".")
+                L.append(f"\n**Tổng {TEN_VAI[vai]}, mục tiêu {muc:.0%}:** " + "; ".join(o) + ".")
     Path(path).write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))
 

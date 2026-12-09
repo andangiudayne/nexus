@@ -205,3 +205,5 @@ Kết quả chính của V4 là nhãn v4; nhãn v5 báo song song, không thay t
   ghi "đăng ký trước (K0) / quy_trinh_chot.md mục 7" (chữ của K4); ở V4 điều này nghĩa là phương pháp ghi ở mục "Phương pháp
   được chọn (V2…)" của file này. So sánh dự đoán: `code/so_sanh_du_doan.py` → `runs/v4_so_sanh`. Kết quả: mục 10.1 phần V
   của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
+- V4 `fe7ec6f`. V5 (chỉ mô tả, không chọn lại): `tinh` gộp chia4–9 → `runs/v5_gop_{v4,v5}`; `code/hai_vong.py` → `docs/hinh/hai_vong.png`;
+  `conformal.py --vong2` (10 tập) → `docs/hinh/conformal_10_tap.png`. Kết quả: mục 10.1 phần V của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
