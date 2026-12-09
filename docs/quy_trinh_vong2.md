@@ -207,3 +207,5 @@ Kết quả chính của V4 là nhãn v4; nhãn v5 báo song song, không thay t
   của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
 - V4 `fe7ec6f`. V5 (chỉ mô tả, không chọn lại): `tinh` gộp chia4–9 → `runs/v5_gop_{v4,v5}`; `code/hai_vong.py` → `docs/hinh/hai_vong.png`;
   `conformal.py --vong2` (10 tập) → `docs/hinh/conformal_10_tap.png`. Kết quả: mục 10.1 phần V của `TIEN_DO_VA_HUONG_PHAT_TRIEN.md`.
+- V5 `3deef05`. V6: cập nhật `BAO_CAO_CUOI_KY.md` (4a, 4b, 5.0, tóm tắt, đóng góp, RQ3–4, bài học, hạn chế, hướng phát triển) và
+  `docs/tom_tat_slide.md`.
