@@ -447,6 +447,9 @@ Kết quả nằm ở `runs\stage2_v2\danh_gia\BANG_KET_QUA.md` (bảng so sánh
 - **K5 (báo cáo cuối kỳ theo kết quả chốt):** `BAO_CAO_CUOI_KY.md` sắp lại: mục 4 = tập test giữ kín (Bảng K4a nhãn v4, K4b nhãn v5, bootstrap, link commit K0); Bảng 1–2 thành "cách chia gốc (giai đoạn phát triển)" (4.1), Bảng 1b thành "tập dev" (4.2), thêm 4.3 chọn phương pháp trên dev (Bảng K2). Viết lại Tóm tắt, Đóng góp, RQ3, RQ4, Hạn chế, Hướng phát triển; thêm mục 7 "Bài học phương pháp"; thêm nhãn v5 vào bảng quy tắc nhãn và lệnh tái lập K4 vào phụ lục. `code/ve_hinh.py`: `ket_qua_chinh.png` vẽ từ K4, hình cũ đổi tên `ket_qua_chia_goc.png`, `an_toan_nguong.png` / `an_toan_nguong_v5.png` thành hai panel tập dev | tập giữ kín.
 - **K6 (tóm tắt cho slide):** `docs/tom_tat_slide.md`: 14 ý chính kèm số (kết quả chính là K4), danh sách 9 hình nên dùng, 5 câu hỏi phản biện khó nhất kèm câu trả lời dựa trên số liệu.
 
+**Tuần 5, phần 3 (09–12/12/2026): Vòng 2 (`VONG2_11_12.md`): vì sao "0 TP sót" không đảm bảo được, và tập giữ kín mới chia7–9.** Kết quả chi tiết ở mục 10.1, phần V.
+- **V0 (quy trình vòng 2 viết trước):** `docs/quy_trinh_vong2.md`, commit và push ngày 09/12 trước mọi thí nghiệm vòng 2: tập chọn (cũ, chia1–6) và tập giữ kín mới (chia7–9, tên `vong2_…`), 12 phương pháp như vòng 1, luật chọn mới có mức sàn F_min ≥ 80%, đoạn minh bạch về người viết luật (đã xem kết quả 7 tập chọn), cam kết V4 chạy một lần. Ngoại lệ duy nhất với chia7–9 trước V4: được đếm số TP val/test.
+
 ---
 
 ## 10. Kết quả hiện có và bài học
@@ -1270,6 +1273,10 @@ Bootstrap v5, `DL_ens@le0.1` − TF-IDF: chia4 −52,7 [−55,0; −50,4]; chia5
 - *TF-IDF cũng không an toàn tuyệt đối:* sót 2 TP ở chia4 (v4), 8 TP trên 3 cách chia (v5).
 - *TP bị sót trên tập giữ kín v4 đều là file kiểm thử batfish* (12/12 id bị sót bởi DL/DL_ens/DL_ens@le0.5–0.2/TF-IDF có nguồn `batfish_configs/projects/batfish/src/test/resources/…`), đúng nhóm ranh giới đã thấy ở H1 và K3. Với v5, các phương pháp DL sót ít hơn (DL_ens 4, DL 3,67 so với 7 và 6,33 ở v4) nhưng vẫn không về 0.
 - *Kết luận thực tế:* với dữ liệu công khai hiện có, cái giá để đảm bảo 0 TP sót trên dữ liệu chưa thấy là mất phần lớn lợi ích lọc FP; nếu chấp nhận rủi ro nhỏ, `DL+TFIDF` hoặc `DL_ens+TFIDF` lọc ~98% FP với 3–3,67 TP sót trên 915 TP test (≈0,3–0,4%), nhưng các TP sót dồn vào một cách chia (chia5).
+
+#### V. Vòng 2 (tuần 5, `VONG2_11_12.md`)
+
+**V0. Quy trình viết trước** (`docs/quy_trinh_vong2.md`, push 09/12/2026 trước mọi thí nghiệm vòng 2). Luật chọn mới: loại phương pháp có giảm FP nhỏ nhất qua 7 tập chọn (F_min) < 80%; trong số còn lại chọn tổng TP sót S nhỏ nhất, rồi giảm FP trung bình F cao nhất; nếu loại hết thì chọn TF-IDF.
 
 ### 10.2 Bài học
 
